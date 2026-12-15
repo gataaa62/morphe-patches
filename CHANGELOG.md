@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/gataaa62/morphe-patches/compare/v1.3.2...v1.4.0) (2026-12-15)
+
+### ✨ New Features
+
+* TTML gradients and styles, offset buttons, LRCHub2 prefetch fix, TTML export ([5e38667](https://github.com/gataaa62/morphe-patches/commit/5e38667c1ce8879d648afa9210b4ad79421a0dd2))
+
 ## [1.3.2](https://github.com/gataaa62/morphe-patches/compare/v1.3.1...v1.3.2) (2026-12-15)
 
 ### 🐛 Bug Fixes
