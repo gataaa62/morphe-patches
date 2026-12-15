@@ -56,6 +56,7 @@ import app.morphe.extension.music.patches.lyrics.model.TrackVersion;
 import app.morphe.extension.music.patches.lyrics.requests.DeezerProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LRCRedProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LocalLyricsFetcher;
+import app.morphe.extension.music.patches.lyrics.requests.LrcHub2Provider;
 import app.morphe.extension.music.patches.lyrics.requests.LunaBeatProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsRequests;
@@ -1749,7 +1750,17 @@ public final class LyricsManager {
                 boolean stalePetitEstimate = provider instanceof PetitLyricsProvider
                         && PetitLyricsProvider.isLicensed()
                         && !"wsy".equals(cached.formatType());
-                if (!stalePetitEstimate
+                // LRCHub2 lyrics are shifted by the playing video's offset when
+                // fetched, so an entry stored without naming its video — a
+                // prefetch from before the successor's id was passed along —
+                // may hold unshifted stamps for what is now a music video. Like
+                // the PetitLyrics estimate it stays as the offline fallback, but
+                // the fetch below re-decides the offset for this video and the
+                // entry it stores names it, so this runs once per such entry.
+                boolean staleLrcHub2Offset = provider instanceof LrcHub2Provider
+                        && LyricsCache.storedWithoutVideoId(track, provider.name(),
+                                preferenceVideoId);
+                if (!stalePetitEstimate && !staleLrcHub2Offset
                         && (!wantWordSync || LyricsRequests.syncRank(cached) == 2)) {
                     publishFromLookup(id, cached);
                     if (!suppressed) {

@@ -275,7 +275,7 @@ public final class LyricsMerge {
             String matched = matchedLine != null ? matchedLine.text() : "";
             if (matchedLine != null && matchedLine.hasWords()) {
                 result.add(new LyricsLine(winStart, matchedLine.endTimeMs(), matched == null ? "" : matched,
-                        matchedLine.words(), orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color()));
+                        matchedLine.words(), orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color(), orig.colorBottom()));
             } else {
                 result.add(new LyricsLine(winStart, matched == null ? "" : matched));
             }

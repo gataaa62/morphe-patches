@@ -19,37 +19,48 @@ import androidx.annotation.Nullable;
  * @param averaged         The line's own time spread evenly over its words, not the source's
  *                         word timings.
  * @param wordGroup        Same id for all timings inside one dictionary word; -1 when unknown.
- * @param color            ARGB colour from TTML {@code tts:color}, or 0 for the theme/duet colour.
+ * @param color            ARGB colour from TTML {@code tts:color}, or 0 for the theme/duet
+ *                         colour. With {@code colorBottom} set this is the top half's colour.
+ * @param colorBottom      ARGB colour of the bottom half for an angle-0 {@code muse:gradient}
+ *                         vertical split, or 0 for a single colour.
  */
 public record WordTiming(int start, int end, long startMs, long endMs,
                          @Nullable String romaji, boolean hasTrailingSpace,
-                         @Nullable String ruby, boolean averaged, int wordGroup, int color) {
+                         @Nullable String ruby, boolean averaged, int wordGroup, int color,
+                         int colorBottom) {
+
+    public WordTiming(int start, int end, long startMs, long endMs,
+                      @Nullable String romaji, boolean hasTrailingSpace,
+                      @Nullable String ruby, boolean averaged, int wordGroup, int color) {
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, averaged, wordGroup,
+                color, 0);
+    }
 
     public WordTiming(int start, int end, long startMs, long endMs,
                       @Nullable String romaji, boolean hasTrailingSpace,
                       @Nullable String ruby, boolean averaged, int wordGroup) {
-        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, averaged, wordGroup, 0);
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, averaged, wordGroup, 0, 0);
     }
 
     public WordTiming(int start, int end, long startMs, long endMs,
                       @Nullable String romaji, boolean hasTrailingSpace,
                       @Nullable String ruby) {
-        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, false, -1, 0);
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, false, -1, 0, 0);
     }
 
     public WordTiming(int start, int end, long startMs, long endMs,
                       @Nullable String romaji, boolean hasTrailingSpace,
                       @Nullable String ruby, boolean averaged) {
-        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, averaged, -1, 0);
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, ruby, averaged, -1, 0, 0);
     }
 
     public WordTiming(int start, int end, long startMs, long endMs,
                       @Nullable String romaji, boolean hasTrailingSpace, boolean averaged) {
-        this(start, end, startMs, endMs, romaji, hasTrailingSpace, null, averaged, -1, 0);
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, null, averaged, -1, 0, 0);
     }
 
     public WordTiming(int start, int end, long startMs, long endMs,
                       @Nullable String romaji, boolean hasTrailingSpace) {
-        this(start, end, startMs, endMs, romaji, hasTrailingSpace, null, false, -1, 0);
+        this(start, end, startMs, endMs, romaji, hasTrailingSpace, null, false, -1, 0, 0);
     }
 }

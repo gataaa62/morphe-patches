@@ -191,7 +191,7 @@ public final class LyricsBracketSplitter {
 
     private static LyricsLine plain(LyricsLine line, String text, List<Word> words, boolean isBG) {
         return new LyricsLine(line.startTimeMs(), line.endTimeMs(), text, words,
-                line.agentId(), line.isDuet(), isBG, line.songPart(), line.color());
+                line.agentId(), line.isDuet(), isBG, line.songPart(), line.color(), line.colorBottom());
     }
 
     /** Whitespace goes first and last too, or a bracket touching the text is never reached. */
@@ -216,7 +216,7 @@ public final class LyricsBracketSplitter {
             }
             final Word word = words.get(i);
             out.add(new Word(word.startMs(), word.endMs(), body,
-                    word.romaji(), body.endsWith(" "), word.ruby(), word.color()));
+                    word.romaji(), body.endsWith(" "), word.ruby(), word.color(), word.colorBottom()));
         }
         return out;
     }

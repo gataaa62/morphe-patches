@@ -178,7 +178,7 @@ providerName = LyricsMatch.formatProviderName(providerName);
                 }
 
                 fixed[j] = new Word(newStart, newEnd, w.text(), w.romaji(),
-                        w.endsWithSpace(), w.ruby(), w.color());
+                        w.endsWithSpace(), w.ruby(), w.color(), w.colorBottom());
                 prevEnd = newEnd;
                 changed = true;
             }
@@ -186,11 +186,11 @@ providerName = LyricsMatch.formatProviderName(providerName);
             if (unsalvageable) {
                 out.set(i, new LyricsLine(line.startTimeMs(), line.endTimeMs(),
                         line.text(), List.of(), line.agentId(), line.isDuet(),
-                        line.isBG(), line.songPart(), line.color()));
+                        line.isBG(), line.songPart(), line.color(), line.colorBottom()));
             } else if (changed) {
                 out.set(i, new LyricsLine(line.startTimeMs(), line.endTimeMs(),
                         line.text(), List.of(fixed), line.agentId(), line.isDuet(),
-                        line.isBG(), line.songPart(), line.color()));
+                        line.isBG(), line.songPart(), line.color(), line.colorBottom()));
             }
         }
         return Collections.unmodifiableList(out);
@@ -240,10 +240,10 @@ providerName = LyricsMatch.formatProviderName(providerName);
             if (effectiveEnd != lastWord.endMs()) {
                 List<Word> newWords = new ArrayList<>(words);
                 newWords.set(lastIdx, new Word(lastWord.startMs(), effectiveEnd,
-                        lastWord.text(), lastWord.romaji(), lastWord.endsWithSpace(), lastWord.ruby(), lastWord.color()));
+                        lastWord.text(), lastWord.romaji(), lastWord.endsWithSpace(), lastWord.ruby(), lastWord.color(), lastWord.colorBottom()));
                 out.set(i, new LyricsLine(line.startTimeMs(), line.endTimeMs(),
                         line.text(), newWords, line.agentId(), line.isDuet(),
-                        line.isBG(), line.songPart(), line.color()));
+                        line.isBG(), line.songPart(), line.color(), line.colorBottom()));
             }
         }
         return Collections.unmodifiableList(out);

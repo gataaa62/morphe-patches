@@ -30,11 +30,14 @@ import app.morphe.extension.music.patches.lyrics.romanizers.ScriptDetector;
  * @param songPart    Song section label (e.g. "Verse", "Chorus"), or {@code null}.
  * @param color       ARGB colour from TTML {@code tts:color} on the line (or an ancestor),
  *                    or 0 when the line has no colour of its own. Words may still carry
- *                    their own colours, which win over this one.
+ *                    their own colours, which win over this one. With {@code colorBottom}
+ *                    set this is the top half's colour.
+ * @param colorBottom ARGB colour of the bottom half for an angle-0 {@code muse:gradient}
+ *                    vertical split on the line, or 0 for a single colour.
  */
 public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words,
                          @Nullable String agentId, boolean isDuet, boolean isBG,
-                         @Nullable String songPart, int color) {
+                         @Nullable String songPart, int color, int colorBottom) {
 
     public static final long NO_TIME = -1;
 
@@ -77,7 +80,7 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
                         // CJK words are written without spaces, so only other words can assume one.
                         sp = i < words.size() - 1 && !ScriptDetector.containsCjk(w.text());
                     }
-                    updated.add(new Word(w.startMs(), w.endMs(), w.text(), w.romaji(), sp, w.ruby(), w.color()));
+                    updated.add(new Word(w.startMs(), w.endMs(), w.text(), w.romaji(), sp, w.ruby(), w.color(), w.colorBottom()));
                 }
                 words = updated;
             }
@@ -87,25 +90,31 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
 
     public LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words,
                       @Nullable String agentId, boolean isDuet, boolean isBG,
+                      @Nullable String songPart, int color) {
+        this(startTimeMs, endTimeMs, text, words, agentId, isDuet, isBG, songPart, color, 0);
+    }
+
+    public LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words,
+                      @Nullable String agentId, boolean isDuet, boolean isBG,
                       @Nullable String songPart) {
-        this(startTimeMs, endTimeMs, text, words, agentId, isDuet, isBG, songPart, 0);
+        this(startTimeMs, endTimeMs, text, words, agentId, isDuet, isBG, songPart, 0, 0);
     }
 
     public LyricsLine(long startTimeMs, String text, List<Word> words,
                       @Nullable String agentId, boolean isDuet, boolean isBG) {
-        this(startTimeMs, NO_TIME, text, words, agentId, isDuet, isBG, null, 0);
+        this(startTimeMs, NO_TIME, text, words, agentId, isDuet, isBG, null, 0, 0);
     }
 
     public LyricsLine(long startTimeMs, String text, List<Word> words) {
-        this(startTimeMs, NO_TIME, text, words, null, false, false, null, 0);
+        this(startTimeMs, NO_TIME, text, words, null, false, false, null, 0, 0);
     }
 
     public LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words) {
-        this(startTimeMs, endTimeMs, text, words, null, false, false, null, 0);
+        this(startTimeMs, endTimeMs, text, words, null, false, false, null, 0, 0);
     }
 
     public LyricsLine(long startTimeMs, String text) {
-        this(startTimeMs, NO_TIME, text, List.of(), null, false, false, null, 0);
+        this(startTimeMs, NO_TIME, text, List.of(), null, false, false, null, 0, 0);
     }
 
     public static boolean isCenteredAgentId(@Nullable String agentId) {
@@ -133,11 +142,11 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
 
     /** Whether the line or any of its words carries a {@code tts:color} of its own. */
     public boolean hasColor() {
-        if (color != 0) {
+        if (color != 0 || colorBottom != 0) {
             return true;
         }
         for (Word word : words) {
-            if (word.color() != 0) {
+            if (word.color() != 0 || word.colorBottom() != 0) {
                 return true;
             }
         }
@@ -198,6 +207,6 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
     public String toString() {
         return "LyricsLine{" + startTimeMs + "-" + endTimeMs + ", '" + text + "', words=" + words.size()
                 + ", agent=" + agentId + ", duet=" + isDuet + ", bg=" + isBG
-                + ", songPart=" + songPart + ", color=" + color + "}";
+                + ", songPart=" + songPart + ", color=" + color + ", colorBottom=" + colorBottom + "}";
     }
 }

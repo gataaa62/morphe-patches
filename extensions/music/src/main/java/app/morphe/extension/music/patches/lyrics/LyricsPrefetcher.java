@@ -16,6 +16,7 @@ import java.util.concurrent.Future;
 
 import app.morphe.extension.music.patches.lyrics.model.Lyrics;
 import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
+import app.morphe.extension.music.patches.lyrics.requests.LrcHub2Provider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsRequests;
 import app.morphe.extension.music.patches.lyrics.storage.LyricsCache;
@@ -119,7 +120,7 @@ final class LyricsPrefetcher {
         if (providers.isEmpty()) return;
         if (allKnown(track, providers)) return;
 
-        fetchIntoCache(currentVideoId, track, providers);
+        fetchIntoCache(currentVideoId, track, nextVideoId[0], providers);
     }
 
     /**
@@ -127,6 +128,7 @@ final class LyricsPrefetcher {
      * usable answer, which is the same rule the lookup follows within a stage.
      */
     private static void fetchIntoCache(String currentVideoId, TrackInfo track,
+                                       @Nullable String nextVideoId,
                                        List<LyricsProvider> providers) {
         for (LyricsProvider provider : providers) {
             if (superseded(currentVideoId)) return;
@@ -135,8 +137,21 @@ final class LyricsPrefetcher {
             // answer for the default terms of another.
             if (LyricsRequests.isCustomMatchMode()) return;
 
+            // LRCHub2 stamps are shifted by the offset of the video they were
+            // matched to, so the successor has to be asked about by its own id:
+            // fetching as usual would read the playing track's id, match no link,
+            // and cache the unshifted lyrics where the music video later finds
+            // them first. Without the successor's id the offset cannot be known
+            // yet, so LRCHub2 is left for the lookup that plays it.
+            final boolean lrcHub2 = provider instanceof LrcHub2Provider;
+            if (lrcHub2 && (nextVideoId == null || nextVideoId.isEmpty())) {
+                continue;
+            }
+
             try {
-                LyricsProvider.FetchResult result = provider.fetchBySearch(track);
+                LyricsProvider.FetchResult result = lrcHub2
+                        ? ((LrcHub2Provider) provider).fetchForVideo(track, nextVideoId)
+                        : provider.fetchBySearch(track);
                 if (result == null || result.lyrics() == null
                         || result.lyrics() == Lyrics.NOT_FOUND) {
                     continue;
@@ -144,7 +159,11 @@ final class LyricsPrefetcher {
                 Lyrics lyrics = result.lyrics();
                 if (!LyricsMatch.isValidLyrics(lyrics, track)) continue;
 
-                LyricsCache.put(track, LyricsMatch.cacheSourceFor(lyrics), lyrics, null);
+                // The LRCHub2 entry names the successor it was timed for, so it
+                // only answers that upload; a different one re-fetches and gets
+                // its own offset decision instead of inheriting this shift.
+                LyricsCache.put(track, LyricsMatch.cacheSourceFor(lyrics), lyrics,
+                        lrcHub2 ? nextVideoId : null);
                 Logger.printDebug(() -> "Lyrics prefetched: " + track + " via " + provider.name());
                 if (!Settings.LYRICS_WORD_SYNC.get() || LyricsRequests.syncRank(lyrics) == 2) {
                     return;

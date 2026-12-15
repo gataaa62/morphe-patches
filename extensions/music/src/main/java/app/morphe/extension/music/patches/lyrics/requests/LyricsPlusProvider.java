@@ -101,7 +101,7 @@ public final class LyricsPlusProvider implements LyricsProvider {
                 }
                 reconstructed.append(word.text());
                 boolean hasSpace = (i < words.size() - 1);
-                words.set(i, new Word(word.startMs(), word.endMs(), word.text(), word.romaji(), hasSpace, word.ruby()));
+                words.set(i, new Word(word.startMs(), word.endMs(), word.text(), word.romaji(), hasSpace, word.ruby(), word.color(), word.colorBottom()));
             }
             fullText = reconstructed.toString();
         }
@@ -110,7 +110,7 @@ public final class LyricsPlusProvider implements LyricsProvider {
         if (!words.isEmpty()) {
             Word lastWord = words.get(words.size() - 1);
             if (lastWord.endsWithSpace()) {
-                words.set(words.size() - 1, new Word(lastWord.startMs(), lastWord.endMs(), lastWord.text(), lastWord.romaji(), false, lastWord.ruby()));
+                words.set(words.size() - 1, new Word(lastWord.startMs(), lastWord.endMs(), lastWord.text(), lastWord.romaji(), false, lastWord.ruby(), lastWord.color(), lastWord.colorBottom()));
             }
         }
 

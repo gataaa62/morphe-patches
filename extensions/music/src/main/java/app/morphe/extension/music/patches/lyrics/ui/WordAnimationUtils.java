@@ -83,7 +83,21 @@ public final class WordAnimationUtils {
     public record WordTimestamp(String text, double startTime, double endTime,
                                 boolean hasTrailingSpace, boolean isBackground,
                                 @Nullable String romanized, @Nullable String ruby, int wordGroup,
-                                int color) {
+                                int color, int colorBottom) {
+        public WordTimestamp(
+                String text,
+                double startTime,
+                double endTime,
+                boolean hasTrailingSpace,
+                boolean isBackground,
+                @Nullable String romanized,
+                @Nullable String ruby,
+                int wordGroup,
+                int color) {
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby,
+                    wordGroup, color, 0);
+        }
+
         public WordTimestamp(
                 String text,
                 double startTime,
@@ -94,7 +108,7 @@ public final class WordAnimationUtils {
                 @Nullable String ruby,
                 int wordGroup) {
             this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby,
-                    wordGroup, 0);
+                    wordGroup, 0, 0);
         }
 
         public WordTimestamp(
@@ -104,7 +118,7 @@ public final class WordAnimationUtils {
                 boolean hasTrailingSpace,
                 boolean isBackground,
                 @Nullable String romanized) {
-            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, null, -1, 0);
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, null, -1, 0, 0);
         }
 
         public WordTimestamp(
@@ -115,7 +129,7 @@ public final class WordAnimationUtils {
                 boolean isBackground,
                 @Nullable String romanized,
                 @Nullable String ruby) {
-            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby, -1, 0);
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby, -1, 0, 0);
         }
 
         public long startTimeMs() {
@@ -131,7 +145,7 @@ public final class WordAnimationUtils {
                 double newStartTime,
                 double newEndTime,
                 boolean newHasTrailingSpace) {
-            return new WordTimestamp(newText, newStartTime, newEndTime, newHasTrailingSpace, isBackground, romanized, ruby, wordGroup, color);
+            return new WordTimestamp(newText, newStartTime, newEndTime, newHasTrailingSpace, isBackground, romanized, ruby, wordGroup, color, colorBottom);
         }
 
         public static List<WordTimestamp> fromSpanTimings(
@@ -157,7 +171,7 @@ public final class WordAnimationUtils {
                 double eSec = (wt.endMs() != LyricsLine.NO_TIME) ? (wt.endMs() / 1000.0) : sSec;
                 String rom = (wt.romaji() != null && !wt.romaji().trim().isEmpty()) ? wt.romaji().trim() : null;
                 String ruby = (wt.ruby() != null && !wt.ruby().trim().isEmpty()) ? wt.ruby().trim() : null;
-                list.add(new WordTimestamp(rawText, sSec, eSec, hasSpaceAfter, isBg, rom, ruby, wt.wordGroup(), wt.color()));
+                list.add(new WordTimestamp(rawText, sSec, eSec, hasSpaceAfter, isBg, rom, ruby, wt.wordGroup(), wt.color(), wt.colorBottom()));
                 fallbackStart = eSec;
             }
             return list;
@@ -735,7 +749,8 @@ public final class WordAnimationUtils {
                     // Never merge across word ids: -1 would collapse unspaced scripts like Thai into one word.
                     && words.get(end).wordGroup() == words.get(end + 1).wordGroup()
                     // A merged syllable can only carry one colour.
-                    && words.get(end).color() == words.get(end + 1).color()) {
+                    && words.get(end).color() == words.get(end + 1).color()
+                    && words.get(end).colorBottom() == words.get(end + 1).colorBottom()) {
                 end++;
             }
             if (end > start) {
@@ -802,7 +817,7 @@ public final class WordAnimationUtils {
                 }
                 out.add(new WordTimestamp(sb.toString(), wFirst.startTime, maxEnd,
                         wLast.hasTrailingSpace, wFirst.isBackground, wFirst.romanized,
-                        wFirst.ruby, group, wFirst.color));
+                        wFirst.ruby, group, wFirst.color, wFirst.colorBottom));
             }
         }
         return out;
@@ -2276,6 +2291,40 @@ public final class WordAnimationUtils {
         paint.setColor(prevColor);
     }
 
+    /** Where an angle-0 gradient splits a layout, relative to the layout's top. */
+    public static float splitY(Layout layout) {
+        Paint.FontMetrics fm = layout.getPaint().getFontMetrics();
+        return layout.getLineBaseline(0) + (fm.ascent + fm.descent) / 2f;
+    }
+
+    /**
+     * Draws a layout in one colour, or in two when {@code bottomColor} is set: the top
+     * half of the glyphs in {@code color}, the bottom half in {@code bottomColor}.
+     */
+    public static void drawLayoutSplit(
+            Canvas canvas,
+            Layout layout,
+            float topLeftX,
+            float topLeftY,
+            int color,
+            int bottomColor) {
+        if (bottomColor == 0 || bottomColor == color) {
+            drawLayoutWithPaint(canvas, layout, topLeftX, topLeftY, color, null);
+            return;
+        }
+        final float split = topLeftY + splitY(layout);
+        final float left = topLeftX - layout.getWidth();
+        final float right = topLeftX + layout.getWidth() * 2f;
+        canvas.save();
+        canvas.clipRect(left, topLeftY - layout.getHeight(), right, split);
+        drawLayoutWithPaint(canvas, layout, topLeftX, topLeftY, color, null);
+        canvas.restore();
+        canvas.save();
+        canvas.clipRect(left, split, right, topLeftY + layout.getHeight() * 2f);
+        drawLayoutWithPaint(canvas, layout, topLeftX, topLeftY, bottomColor, null);
+        canvas.restore();
+    }
+
     public static void drawWipeText(
             Canvas canvas,
             VisualCluster vc,
@@ -2301,6 +2350,45 @@ public final class WordAnimationUtils {
             boolean smoothSweep,
             boolean karaokeEnabled,
             WipeResult wipe) {
+        drawWipeText(canvas, vc, topLeftX, topLeftY, isRtlLine, lineStart, lineWidth,
+                localStart, localEnd, activeSylIdx, activeLineIdx, curGX,
+                isActiveSylLastOfLine, activeSylProgress, gradientWidth,
+                pastColor, unlitColor, litColor, 0, 0, 0,
+                wordStartMs, wordEndMs, nowMs, smoothSweep, karaokeEnabled, wipe);
+    }
+
+    /**
+     * As {@link #drawWipeText}, with a bottom-half colour for each state when the word
+     * carries an angle-0 gradient; a zero bottom colour draws the single colour.
+     */
+    public static void drawWipeText(
+            Canvas canvas,
+            VisualCluster vc,
+            float topLeftX,
+            float topLeftY,
+            boolean isRtlLine,
+            float lineStart,
+            float lineWidth,
+            float localStart,
+            float localEnd,
+            int activeSylIdx,
+            int activeLineIdx,
+            float curGX,
+            boolean isActiveSylLastOfLine,
+            float activeSylProgress,
+            float gradientWidth,
+            int pastColor,
+            int unlitColor,
+            int litColor,
+            int pastBottomColor,
+            int unlitBottomColor,
+            int litBottomColor,
+            long wordStartMs,
+            long wordEndMs,
+            long nowMs,
+            boolean smoothSweep,
+            boolean karaokeEnabled,
+            WipeResult wipe) {
         computeWipe(
                 vc, isRtlLine, lineStart, lineWidth, localStart, localEnd,
                 activeSylIdx, activeLineIdx, curGX, isActiveSylLastOfLine,
@@ -2308,35 +2396,54 @@ public final class WordAnimationUtils {
                 karaokeEnabled, wipe);
         if (!smoothSweep) {
             if (wipe.mode == WIPE_PAST || (!isRtlLine && wipe.clipEdge >= vc.width) || (isRtlLine && wipe.clipEdge <= 0f)) {
-                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, pastColor, null);
+                drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, pastColor, pastBottomColor);
             } else if (wipe.mode == WIPE_UNLIT || (!isRtlLine && wipe.clipEdge <= 0f) || (isRtlLine && wipe.clipEdge >= vc.width)) {
-                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, null);
+                drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, unlitBottomColor);
             } else {
-                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, null);
+                drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, unlitBottomColor);
                 int h = vc.subLayout.getHeight();
                 canvas.save();
                 if (isRtlLine) {
-                    canvas.clipRect(topLeftX + wipe.clipEdge, topLeftY, topLeftX + vc.width, topLeftY + h);
+                    canvas.clipRect(topLeftX + wipe.clipEdge, topLeftY - h, topLeftX + vc.width, topLeftY + h * 2f);
                 } else {
-                    canvas.clipRect(topLeftX, topLeftY, topLeftX + wipe.clipEdge, topLeftY + h);
+                    canvas.clipRect(topLeftX, topLeftY - h, topLeftX + wipe.clipEdge, topLeftY + h * 2f);
                 }
-                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, litColor, null);
+                drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, litColor, litBottomColor);
                 canvas.restore();
             }
             return;
         }
         if (wipe.mode == WIPE_PAST) {
-            drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, pastColor, null);
+            drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, pastColor, pastBottomColor);
         } else if (wipe.mode == WIPE_UNLIT) {
-            drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, null);
+            drawLayoutSplit(canvas, vc.subLayout, topLeftX, topLeftY, unlitColor, unlitBottomColor);
         } else {
             float bStart = wipe.bandStart;
             float bEnd = wipe.bandEnd;
             if (Math.abs(bEnd - bStart) < 0.01f) {
                 bEnd = bStart + 0.01f;
             }
-            LinearGradient shader = wipe.getShader(bStart, bEnd, litColor, unlitColor);
-            drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, Color.WHITE, shader);
+            if (litBottomColor == 0 && unlitBottomColor == 0) {
+                LinearGradient shader = wipe.getShader(bStart, bEnd, litColor, unlitColor);
+                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, Color.WHITE, shader);
+            } else {
+                // The wipe band runs across both halves; each half keeps its own pair.
+                final float split = topLeftY + splitY(vc.subLayout);
+                final float left = topLeftX - vc.subLayout.getWidth();
+                final float right = topLeftX + vc.subLayout.getWidth() * 2f;
+                canvas.save();
+                canvas.clipRect(left, topLeftY - vc.subLayout.getHeight(), right, split);
+                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, Color.WHITE,
+                        wipe.getShader(bStart, bEnd, litColor, unlitColor));
+                canvas.restore();
+                canvas.save();
+                canvas.clipRect(left, split, right, topLeftY + vc.subLayout.getHeight() * 2f);
+                drawLayoutWithPaint(canvas, vc.subLayout, topLeftX, topLeftY, Color.WHITE,
+                        wipe.getShader(bStart, bEnd,
+                                litBottomColor != 0 ? litBottomColor : litColor,
+                                unlitBottomColor != 0 ? unlitBottomColor : unlitColor));
+                canvas.restore();
+            }
         }
     }
 

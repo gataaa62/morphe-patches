@@ -297,10 +297,11 @@ public final class LyricsRequests {
                         word.text(),
                         word.romaji(),
                         word.endsWithSpace(),
-                        word.ruby()));
+                        word.ruby(), word.color(), word.colorBottom()));
             }
             adjusted.add(new LyricsLine(newStart, newEnd, line.text(), adjustedWords,
-                    line.agentId(), line.isDuet(), line.isBG(), line.songPart()));
+                    line.agentId(), line.isDuet(), line.isBG(), line.songPart(),
+                    line.color(), line.colorBottom()));
         }
         return adjusted;
     }

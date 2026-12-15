@@ -485,8 +485,21 @@ public final class LyricsPanelView extends FrameLayout
     /** Floating ruler for temporary offset adjustment via horizontal swipe. */
     private final OffsetRulerView offsetRulerView;
     private final TextView offsetSliderBarView;
+    /** Fine-adjust buttons flanking the ruler, shown while it is. */
+    private final TextView offsetMinusButton;
+    private final TextView offsetPlusButton;
     private final GestureDetector offsetGestureDetector;
     private final OffsetModeState offsetState = new OffsetModeState();
+
+    private static final int OFFSET_RANGE_MS = 180000;
+    private static final int OFFSET_FINE_STEP_MS = 100;
+    /**
+     * How long the ruler and fine-adjust buttons stay up after an adjustment ends, so
+     * landing on exactly 0 does not hide them before the user can step past it.
+     */
+    private static final long OFFSET_FINE_ADJUST_GRACE_MS = 4000;
+    private long offsetFineAdjustUntilUptimeMs;
+    private final Runnable offsetFineAdjustHideRunnable = this::applyOffsetUi;
 
     private final Runnable recordTickRunnable = new Runnable() {
         @Override
@@ -985,6 +998,26 @@ public final class LyricsPanelView extends FrameLayout
         addView(offsetRulerView, rulerParams);
         offsetRulerView.setOnClickListener(view -> onOffsetLabelClicked());
 
+        offsetMinusButton = createOffsetFineButton(context,
+                "morphe_music_lyrics_offset_minus_0_1", -OFFSET_FINE_STEP_MS);
+        LayoutParams minusParams = new LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        minusParams.leftMargin = Dim.dp16;
+        minusParams.bottomMargin = Dim.dp4;
+        addView(offsetMinusButton, minusParams);
+
+        offsetPlusButton = createOffsetFineButton(context,
+                "morphe_music_lyrics_offset_plus_0_1", OFFSET_FINE_STEP_MS);
+        LayoutParams plusParams = new LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        plusParams.rightMargin = Dim.dp16;
+        plusParams.bottomMargin = Dim.dp4;
+        addView(offsetPlusButton, plusParams);
+
         offsetSliderBarView = new TextView(context);
         offsetSliderBarView.setText(str("morphe_music_lyrics_offset_slider_hint"));
         offsetSliderBarView.setTextColor(LyricsColors.lineTextColor());
@@ -1016,7 +1049,7 @@ public final class LyricsPanelView extends FrameLayout
                         if (offsetState.isOffsetAdjusting()) {
                             float dx = e2.getX() - offsetState.offsetSwipeStartX();
                             int deltaMs = Math.round(-dx / getResources().getDisplayMetrics().density) * 10;
-                            int newMs = Math.max(-180000, Math.min(180000,
+                            int newMs = Math.max(-OFFSET_RANGE_MS, Math.min(OFFSET_RANGE_MS,
                                     offsetState.offsetSwipeStartMs() + deltaMs));
                             LyricsManager.getInstance().setTemporaryOffsetMs(newMs);
                             offsetRulerView.setOffsetMs(newMs);
@@ -1272,6 +1305,12 @@ public final class LyricsPanelView extends FrameLayout
                 && isTouchInsideView(offsetSliderBarView, event);
     }
 
+    /** Touches on the fine-adjust buttons are theirs alone, like the jump button. */
+    private boolean isTouchOnOffsetFineButtons(MotionEvent event) {
+        return isTouchInsideView(offsetMinusButton, event)
+                || isTouchInsideView(offsetPlusButton, event);
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (!isTouchOnJumpButton(event)) {
@@ -1363,7 +1402,7 @@ public final class LyricsPanelView extends FrameLayout
             return true;
         }
         if (isTouchOnJumpButton(event) || isTouchOnShareSelectionBar(event)
-                || isTouchOnOffsetBar(event)) {
+                || isTouchOnOffsetBar(event) || isTouchOnOffsetFineButtons(event)) {
             return false;
         }
         if (!isShareSelectionMode) {
@@ -1387,7 +1426,51 @@ public final class LyricsPanelView extends FrameLayout
             return;
         }
         LyricsManager.getInstance().persistTemporaryOffsetMs();
+        keepOffsetFineAdjustVisible();
         applyOffsetUi();
+    }
+
+    /** A pill button beside the ruler that steps the offset by a tenth of a second. */
+    private TextView createOffsetFineButton(Context context, String label, int deltaMs) {
+        TextView button = new TextView(context);
+        button.setText(str(label));
+        button.setContentDescription(str(label));
+        button.setTextColor(LyricsColors.lineTextColor());
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        button.setTypeface(null, Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(Dim.dp12, Dim.dp6, Dim.dp12, Dim.dp6);
+        button.setBackground(createBarBackground());
+        button.setElevation(Dim.dp(8));
+        button.setVisibility(GONE);
+        button.setAlpha(0f);
+        ViewAnimations.applyPressEffect(button);
+        button.setOnClickListener(view -> adjustOffsetBy(deltaMs));
+        return button;
+    }
+
+    /**
+     * Steps the offset from a fine-adjust button and saves it for the song right away,
+     * the same write releasing a swipe makes.
+     */
+    private void adjustOffsetBy(int deltaMs) {
+        LyricsManager manager = LyricsManager.getInstance();
+        int newMs = Math.max(-OFFSET_RANGE_MS, Math.min(OFFSET_RANGE_MS,
+                manager.getTemporaryOffsetMs() + deltaMs));
+        // Before the change is announced, so the listener pass already sees the grace.
+        keepOffsetFineAdjustVisible();
+        manager.setTemporaryOffsetMs(newMs);
+        offsetRulerView.setOffsetMs(newMs);
+        manager.persistTemporaryOffsetMs();
+        applyOffsetUi();
+    }
+
+    /** Holds the ruler and buttons up for a while, even if the offset lands on 0. */
+    private void keepOffsetFineAdjustVisible() {
+        offsetFineAdjustUntilUptimeMs =
+                SystemClock.uptimeMillis() + OFFSET_FINE_ADJUST_GRACE_MS;
+        handler.removeCallbacks(offsetFineAdjustHideRunnable);
+        handler.postDelayed(offsetFineAdjustHideRunnable, OFFSET_FINE_ADJUST_GRACE_MS);
     }
 
     private void applyOffsetUi() {
@@ -1397,8 +1480,20 @@ public final class LyricsPanelView extends FrameLayout
 
         offsetRulerView.animate().cancel();
         offsetSliderBarView.animate().cancel();
+        offsetMinusButton.animate().cancel();
+        offsetPlusButton.animate().cancel();
 
-        if (ui.showRuler()) {
+        // The grace keeps the ruler up at exactly 0 right after an adjustment, where the
+        // idle rule alone would hide it and the buttons with it. Recording and sharing
+        // keep the bottom strip for themselves, so neither gets the buttons.
+        final boolean fineAdjustGrace = SystemClock.uptimeMillis()
+                < offsetFineAdjustUntilUptimeMs;
+        final boolean showRuler = ui.showRuler()
+                || (fineAdjustGrace && !offsetState.isRecording() && !isShareSelectionMode);
+        final boolean showFineButtons = showRuler
+                && !offsetState.isRecording() && !isShareSelectionMode;
+
+        if (showRuler) {
             offsetRulerView.setOffsetMs(offsetMs);
             if (offsetRulerView.getVisibility() != VISIBLE) {
                 offsetRulerView.setAlpha(0f);
@@ -1434,6 +1529,22 @@ public final class LyricsPanelView extends FrameLayout
                 restoreButtonRowAfterOffsetUi();
             }
         }
+
+        for (TextView button : new TextView[]{offsetMinusButton, offsetPlusButton}) {
+            if (showFineButtons) {
+                button.bringToFront();
+                if (button.getVisibility() != VISIBLE) {
+                    button.setAlpha(0f);
+                    button.setVisibility(VISIBLE);
+                    button.animate().alpha(1f).setDuration(200).start();
+                } else {
+                    button.setAlpha(1f);
+                }
+            } else if (button.getVisibility() != GONE) {
+                button.setAlpha(0f);
+                button.setVisibility(GONE);
+            }
+        }
     }
 
     private void restoreButtonRowAfterOffsetUi() {
@@ -1451,6 +1562,8 @@ public final class LyricsPanelView extends FrameLayout
     private void hideTemporaryOffsetUi() {
         offsetState.cancelOffsetAdjustment();
         stopSbRecording();
+        offsetFineAdjustUntilUptimeMs = 0;
+        handler.removeCallbacks(offsetFineAdjustHideRunnable);
         applyOffsetUi();
     }
 
@@ -1554,6 +1667,9 @@ public final class LyricsPanelView extends FrameLayout
             stopSbRecording();
             LyricsManager.getInstance().persistTemporaryOffsetMs();
             offsetRulerView.setVisibility(GONE);
+            offsetMinusButton.setVisibility(GONE);
+            offsetPlusButton.setVisibility(GONE);
+            offsetFineAdjustUntilUptimeMs = 0;
             if (!LyricsPanelInstaller.isOtherPanelForeground()) {
                 restoreHiddenSiblings();
             }
@@ -2122,6 +2238,8 @@ public final class LyricsPanelView extends FrameLayout
         creditView.setTextColor(color);
         shareSelectionCountView.setTextColor(color);
         offsetSliderBarView.setTextColor(color);
+        offsetMinusButton.setTextColor(color);
+        offsetPlusButton.setTextColor(color);
         LyricsViewSupport.applyFooterStyle(footerView);
         LyricsViewSupport.applyFooterStyle(transcribePromptView);
         LyricsViewSupport.applyFooterStyle(emptyPromptView);

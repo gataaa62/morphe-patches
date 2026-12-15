@@ -176,6 +176,24 @@ public class LrcHub2ProviderStaticTest {
     }
 
     @Test
+    public void parseResponsePrefetchMustNameTheSuccessorVideo() throws JSONException {
+        // The prefetch regression: asking with the playing track's id (or none)
+        // leaves the successor music video's lyrics unshifted, so the prefetcher
+        // passes the successor's id to fetchForVideo instead.
+        JSONObject root = new JSONObject()
+                .put("synced_lyrics", "[00:01.00]Hello\\n[00:03.00]World")
+                .put("video_links", new JSONArray().put(new JSONObject()
+                        .put("video_id", "successorMV").put("offset_ms", 39660)));
+        Lyrics asPlaying = LrcHub2Provider.parseResponse(root, "playingVid1");
+        assertEquals("LRCHub2", asPlaying.providerName());
+        assertEquals(1000L, asPlaying.lines().get(0).startTimeMs());
+
+        Lyrics asSuccessor = LrcHub2Provider.parseResponse(root, "successorMV");
+        assertEquals("LRCHub2 (video)", asSuccessor.providerName());
+        assertEquals(40660L, asSuccessor.lines().get(0).startTimeMs());
+    }
+
+    @Test
     public void parseResponsePlainAndInstrumental() throws JSONException {
         Lyrics plain = LrcHub2Provider.parseResponse(
                 new JSONObject().put("plain_lyrics", "Hello\nWorld"), "playingVid1");

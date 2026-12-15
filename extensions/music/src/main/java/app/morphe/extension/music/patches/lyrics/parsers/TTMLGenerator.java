@@ -45,6 +45,7 @@ public final class TTMLGenerator {
     private static final String NS_TTM = "http://www.w3.org/ns/ttml#metadata";
     private static final String NS_TTS = "http://www.w3.org/ns/ttml#styling";
     private static final String NS_MORPHE = "https://morphe.software/ttml";
+    private static final String NS_MUSE = "urn:muse:ttml";
 
     private static final Pattern LRC_META = Pattern.compile("\\[([^]]+):\\s*([^]]*)]");
     private static final Pattern COPYRIGHT_LABEL = Pattern.compile("(?i)^copyright\\s*[:：]\\s*");
@@ -136,6 +137,9 @@ public final class TTMLGenerator {
         sb.append(" xmlns:ttm=\"").append(NS_TTM).append('"');
         sb.append(" xmlns:tts=\"").append(NS_TTS).append('"');
         sb.append(" xmlns:morphe=\"").append(NS_MORPHE).append('"');
+        if (hasVerticalSplit()) {
+            sb.append(" xmlns:muse=\"").append(NS_MUSE).append('"');
+        }
         if (!lyrics.synced()) {
             sb.append(" itunes:timing=\"None\"");
         }
@@ -445,7 +449,7 @@ public final class TTMLGenerator {
         sb.append("<p itunes:key=\"L").append(key).append('"')
                 .append(timing(line.startTimeMs(), line.endTimeMs()))
                 .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append('"')
-                .append(colorAttr(line.color())).append('>');
+                .append(colorAttr(line.color(), line.colorBottom())).append('>');
 
         // The words of a word-synced reading carry the text of the line too.
         final List<Word> readingWords = wordsWithRomaji(index);
@@ -484,7 +488,7 @@ public final class TTMLGenerator {
         final LyricsLine line = lines.get(index);
         sb.append("<span ttm:role=\"x-bg\"").append(timing(line.startTimeMs(), line.endTimeMs()))
                 .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append('"')
-                .append(colorAttr(line.color())).append('>');
+                .append(colorAttr(line.color(), line.colorBottom())).append('>');
 
         appendWordsOrText(line.words(), line.text());
         buildInlineTranslations(index, true);
@@ -515,11 +519,11 @@ public final class TTMLGenerator {
         final String ruby = word.ruby() != null ? convertHan(word.ruby().trim()) : "";
 
         if (ruby.isEmpty()) {
-            sb.append("<span").append(timing).append(colorAttr(word.color())).append('>')
+            sb.append("<span").append(timing).append(colorAttr(word.color(), word.colorBottom())).append('>')
                     .append(escapeText(text)).append("</span>");
         } else {
             sb.append("<span tts:ruby=\"container\"").append(timing)
-                    .append(colorAttr(word.color())).append('>')
+                    .append(colorAttr(word.color(), word.colorBottom())).append('>')
                     .append("<span tts:ruby=\"base\">").append(escapeText(text)).append("</span>")
                     .append("<span tts:ruby=\"textContainer\"><span tts:ruby=\"text\">")
                     .append(escapeText(ruby)).append("</span></span></span>");
@@ -585,8 +589,40 @@ public final class TTMLGenerator {
         }
     }
 
-    /** The {@code tts:color} attribute for a colour, or nothing when there is none. */
-    private static String colorAttr(int color) {
+    /** Whether any line or word carries an angle-0 gradient's bottom colour. */
+    private boolean hasVerticalSplit() {
+        return hasVerticalSplit(lines)
+                || (romanizedLines != null && hasVerticalSplit(romanizedLines));
+    }
+
+    private static boolean hasVerticalSplit(List<LyricsLine> lines) {
+        for (LyricsLine line : lines) {
+            if (line != null && line.colorBottom() != 0) {
+                return true;
+            }
+            if (line == null) {
+                continue;
+            }
+            for (Word word : line.words()) {
+                if (word.colorBottom() != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The {@code tts:color} attribute for a colour, or nothing when there is none. A
+     * bottom colour rides along as an angle-0 {@code muse:gradient}, with the top
+     * colour also stated as {@code tts:color} for players that read only that.
+     */
+    private static String colorAttr(int color, int colorBottom) {
+        if (colorBottom != 0) {
+            return " tts:color=\"" + TTMLColor.format(color)
+                    + "\" muse:gradient=\"" + TTMLColor.format(color)
+                    + "," + TTMLColor.format(colorBottom) + ",0\"";
+        }
         return color != 0 ? " tts:color=\"" + TTMLColor.format(color) + "\"" : "";
     }
 

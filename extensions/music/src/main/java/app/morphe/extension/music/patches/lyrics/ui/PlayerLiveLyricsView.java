@@ -233,6 +233,8 @@ public final class PlayerLiveLyricsView extends View
     private long[] wordStartMs = new long[0];
     private long[] wordEndMs = new long[0];
     private int[] wordColors = new int[0];
+    /** Bottom-half colour per word for an angle-0 gradient, 0 for a single colour. */
+    private int[] wordColorBottoms = new int[0];
     private boolean hasWordColors;
     private int activeLineColor;
 
@@ -306,6 +308,37 @@ public final class PlayerLiveLyricsView extends View
                 : LyricsColors.withAlpha(
                         LyricsColors.darkenRgb(color, LyricsColors.COLORED_UNSUNG_BRIGHTNESS),
                         SUNG_BASE_ALPHA);
+    }
+
+    private int wordBottomColor(int idx) {
+        return idx >= 0 && idx < wordColorBottoms.length ? wordColorBottoms[idx] : 0;
+    }
+
+    /** Bottom-half sung colour, or 0 when the word is a single colour. */
+    private int wordSungBottomColor(int idx) {
+        int bottom = wordBottomColor(idx);
+        return bottom == 0 ? 0 : LyricsColors.withAlpha(bottom, SUNG_BASE_ALPHA);
+    }
+
+    /** Bottom-half unsung colour: black mixed in like the top half, or 0. */
+    private int wordUnsungBottomColor(int idx) {
+        int bottom = wordBottomColor(idx);
+        return bottom == 0 ? 0
+                : LyricsColors.withAlpha(
+                        LyricsColors.darkenRgb(bottom, LyricsColors.COLORED_UNSUNG_BRIGHTNESS),
+                        SUNG_BASE_ALPHA);
+    }
+
+    /** Clips the canvas to one half of a word layout, for a vertical-split pass. */
+    private static void clipWordHalf(Canvas canvas, StaticLayout layout, boolean topHalf) {
+        final float split = WordAnimationUtils.splitY(layout);
+        final float left = -layout.getWidth();
+        final float right = layout.getWidth() * 2f;
+        if (topHalf) {
+            canvas.clipRect(left, -layout.getHeight(), right, split);
+        } else {
+            canvas.clipRect(left, split, right, layout.getHeight() * 2f);
+        }
     }
 
     private int activeViewportWidth() {
@@ -1482,7 +1515,7 @@ public final class PlayerLiveLyricsView extends View
             if (endOff > startOff) {
                 mappedTimings.add(new WordTiming(
                         startOff, endOff, w.startMs(), w.endMs(), w.romaji(),
-                        w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup(), w.color()));
+                        w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup(), w.color(), w.colorBottom()));
             }
         }
         final List<WordTiming> resolvedTimings = PlayerLiveLyricsSupport.fillUncoveredTextSpans(
@@ -1512,7 +1545,8 @@ public final class PlayerLiveLyricsView extends View
             wordStartMs[i] = w.startMs();
             wordEndMs[i] = w.endMs();
             wordColors[i] = w.color();
-            if (w.color() != 0) {
+            wordColorBottoms[i] = w.colorBottom();
+            if (w.color() != 0 || w.colorBottom() != 0) {
                 hasWordColors = true;
             }
 
@@ -1592,6 +1626,7 @@ public final class PlayerLiveLyricsView extends View
         wordStartMs = new long[count];
         wordEndMs = new long[count];
         wordColors = new int[count];
+        wordColorBottoms = new int[count];
         wordElevTriggered = new boolean[count];
         wordElevFrom = new float[count];
         wordElevTarget = new float[count];
@@ -1892,6 +1927,9 @@ public final class PlayerLiveLyricsView extends View
             final int idx = visualOrder[k];
             ColorFilter glowFilter = cache.glowTint.get(
                     wordSungColor(idx, tintColor(255)) | 0xFF000000);
+            final int glowBottom = wordSungBottomColor(idx);
+            ColorFilter glowBottomFilter = glowBottom == 0 ? null
+                    : cache.glowTint.get(glowBottom | 0xFF000000);
             final float glow = drawGlowAlpha[idx];
             if (glow <= 0.005f || wordLayouts[idx] == null) {
                 continue;
@@ -1904,7 +1942,18 @@ public final class PlayerLiveLyricsView extends View
             final float alpha = Math.min(1f, intensityNorm * (WORD_GLOW_PEAK_ALPHA / 255f));
             canvas.save();
             applyWordTransform(canvas, idx, pivotY);
-            cache.drawMaskTinted(canvas, glowMask, cache.glowScaleOf(idx), glowFilter, alpha, true);
+            if (glowBottomFilter == null) {
+                cache.drawMaskTinted(canvas, glowMask, cache.glowScaleOf(idx), glowFilter, alpha, true);
+            } else {
+                canvas.save();
+                clipWordHalf(canvas, wordLayouts[idx], true);
+                cache.drawMaskTinted(canvas, glowMask, cache.glowScaleOf(idx), glowFilter, alpha, true);
+                canvas.restore();
+                canvas.save();
+                clipWordHalf(canvas, wordLayouts[idx], false);
+                cache.drawMaskTinted(canvas, glowMask, cache.glowScaleOf(idx), glowBottomFilter, alpha, true);
+                canvas.restore();
+            }
             canvas.restore();
         }
     }
@@ -2000,28 +2049,83 @@ public final class PlayerLiveLyricsView extends View
 
             final int wordSung = wordSungColor(idx, sungColor);
             final int wordUnsung = wordUnsungColor(idx, unsungColor);
+            final int wordSungBottom = wordSungBottomColor(idx);
+            final int wordUnsungBottom = wordUnsungBottomColor(idx);
             ColorFilter pastFilter = cache.pastTint.get(wordSung);
             ColorFilter unlitFilter = cache.unlitTint.get(wordUnsung);
+            ColorFilter pastBottomFilter = wordSungBottom == 0 ? null
+                    : cache.pastTint.get(wordSungBottom);
+            ColorFilter unlitBottomFilter = wordUnsungBottom == 0 ? null
+                    : cache.unlitTint.get(wordUnsungBottom);
             canvas.save();
             applyWordTransform(canvas, idx, pivotY);
             if (state == WordPaintState.UNLIT) {
-                cache.drawMaskTinted(canvas, mask, scale, unlitFilter, 1f, false);
+                drawWordMask(canvas, cache, mask, scale, unlitFilter, unlitBottomFilter, wLayout);
             } else if (state == WordPaintState.LIT) {
-                cache.drawMaskTinted(canvas, mask, scale, pastFilter, 1f, false);
+                drawWordMask(canvas, cache, mask, scale, pastFilter, pastBottomFilter, wLayout);
             } else if (mode == WordHighlightMode.SMOOTH) {
                 final float localSweep = sweepX - wL;
                 wipeScratch.bandStart = localSweep - halfEdge;
                 wipeScratch.bandEnd = localSweep + halfEdge;
-                cache.drawMaskBand(canvas, mask, scale, wipeScratch, wordSung, wordUnsung);
+                if (wordSungBottom == 0 && wordUnsungBottom == 0) {
+                    cache.drawMaskBand(canvas, mask, scale, wipeScratch, wordSung, wordUnsung);
+                } else {
+                    canvas.save();
+                    clipWordHalf(canvas, wLayout, true);
+                    cache.drawMaskBand(canvas, mask, scale, wipeScratch, wordSung, wordUnsung);
+                    canvas.restore();
+                    canvas.save();
+                    clipWordHalf(canvas, wLayout, false);
+                    cache.drawMaskBand(canvas, mask, scale, wipeScratch,
+                            wordSungBottom != 0 ? wordSungBottom : wordSung,
+                            wordUnsungBottom != 0 ? wordUnsungBottom : wordUnsung);
+                    canvas.restore();
+                }
             } else {
                 final float localSweep = sweepX - wL;
-                cache.drawCrispSplit(canvas, mask, scale, localSweep, false,
-                        -maskPadPx, wLayout.getWidth() + maskPadPx,
-                        -maskPadPx, wLayout.getHeight() + maskPadPx,
-                        pastFilter, unlitFilter);
+                if (pastBottomFilter == null && unlitBottomFilter == null) {
+                    cache.drawCrispSplit(canvas, mask, scale, localSweep, false,
+                            -maskPadPx, wLayout.getWidth() + maskPadPx,
+                            -maskPadPx, wLayout.getHeight() + maskPadPx,
+                            pastFilter, unlitFilter);
+                } else {
+                    canvas.save();
+                    clipWordHalf(canvas, wLayout, true);
+                    cache.drawCrispSplit(canvas, mask, scale, localSweep, false,
+                            -maskPadPx, wLayout.getWidth() + maskPadPx,
+                            -maskPadPx, wLayout.getHeight() + maskPadPx,
+                            pastFilter, unlitFilter);
+                    canvas.restore();
+                    canvas.save();
+                    clipWordHalf(canvas, wLayout, false);
+                    cache.drawCrispSplit(canvas, mask, scale, localSweep, false,
+                            -maskPadPx, wLayout.getWidth() + maskPadPx,
+                            -maskPadPx, wLayout.getHeight() + maskPadPx,
+                            pastBottomFilter != null ? pastBottomFilter : pastFilter,
+                            unlitBottomFilter != null ? unlitBottomFilter : unlitFilter);
+                    canvas.restore();
+                }
             }
             canvas.restore();
         }
+    }
+
+    /** Draws a word mask tinted, in two clipped halves when a bottom tint is given. */
+    private static void drawWordMask(Canvas canvas, ClusterMaskCache cache, Bitmap mask,
+                                     float scale, ColorFilter topFilter,
+                                     @Nullable ColorFilter bottomFilter, StaticLayout layout) {
+        if (bottomFilter == null) {
+            cache.drawMaskTinted(canvas, mask, scale, topFilter, 1f, false);
+            return;
+        }
+        canvas.save();
+        clipWordHalf(canvas, layout, true);
+        cache.drawMaskTinted(canvas, mask, scale, topFilter, 1f, false);
+        canvas.restore();
+        canvas.save();
+        clipWordHalf(canvas, layout, false);
+        cache.drawMaskTinted(canvas, mask, scale, bottomFilter, 1f, false);
+        canvas.restore();
     }
 
     private void drawGapContent(Canvas canvas, int viewportWidth, GapKind kind, DotPhase phase,

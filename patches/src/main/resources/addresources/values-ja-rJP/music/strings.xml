@@ -945,6 +945,10 @@ Cookie を貼り付ける手順:
   <string name="morphe_music_lyrics_import_ttml_text_success">貼り付けたテキストから歌詞をインポートしました</string>
   <string name="morphe_music_lyrics_import_ttml_text_invalid">貼り付けたテキストにTTML形式の歌詞が含まれていません</string>
   <string name="morphe_music_lyrics_import_ttml_text_stale">テキストのインポート中に曲が変更されました</string>
+  <string name="morphe_music_lyrics_export_ttml">TTMLを書き出し</string>
+  <string name="morphe_music_lyrics_export_ttml_none">この曲には取込済みのTTMLがありません</string>
+  <string name="morphe_music_lyrics_export_ttml_success">取込済みのTTMLを書き出しました</string>
+  <string name="morphe_music_lyrics_export_ttml_failed">取込済みのTTMLを書き出せませんでした</string>
   <string name="morphe_music_lyrics_saved">保存しました</string>
   <string name="morphe_music_lyrics_written_by">作詞: %s</string>
   <string name="morphe_music_lyrics_word_sync_title">同期中の単語や音節をハイライト表示</string>
@@ -1089,6 +1093,8 @@ Cookie を貼り付ける手順:
   <string name="morphe_music_lyrics_offset_ms_summary">同期歌詞は楽曲の再生に追従します。ズレが生じる場合はタイミングオフセットを調整してください。歌詞の表示タイミングを前後に変更できます。歌詞が曲より先に進んでしまう場合は、正の値を入力してください</string>
   <string name="morphe_music_lyrics_offset_slider_hint">"水平にスワイプして一時的なオフセットを設定
 下を2回タップしてSponsorBlockセグメントを記録"</string>
+  <string name="morphe_music_lyrics_offset_minus_0_1">-0.1秒</string>
+  <string name="morphe_music_lyrics_offset_plus_0_1">+0.1秒</string>
   <string name="morphe_music_lyrics_sb_matching_title">歌詞オフセットにSponsorBlockのセグメントを使用</string>
   <string name="morphe_music_lyrics_sb_matching_summary">SponsorBlockがスキップするセグメントを除いてマッチングし、歌詞をリリース版のオーディオに合わせます。オフにするとSponsorBlockを完全に無視します</string>
   <string name="morphe_music_lyrics_sb_no_video">このトラックには送信する動画IDがありません</string>

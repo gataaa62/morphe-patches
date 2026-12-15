@@ -148,7 +148,7 @@ public final class SectionDetector {
             }
             changed = true;
             out.add(new LyricsLine(line.startTimeMs(), line.endTimeMs(), line.text(),
-                    line.words(), line.agentId(), line.isDuet(), line.isBG(), label, line.color()));
+                    line.words(), line.agentId(), line.isDuet(), line.isBG(), label, line.color(), line.colorBottom()));
         }
         if (!changed) {
             return null;

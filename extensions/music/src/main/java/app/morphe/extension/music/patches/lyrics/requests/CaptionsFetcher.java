@@ -1037,12 +1037,14 @@ public final class CaptionsFetcher {
         for (int k = 0; k < total - 1; k++) {
             Word word = words.get(k);
             words.set(k, new Word(word.startMs(), words.get(k + 1).startMs(), word.text(),
-                    word.romaji(), word.endsWithSpace(), word.ruby()));
+                    word.romaji(), word.endsWithSpace(), word.ruby(), word.color(),
+                    word.colorBottom()));
         }
         Word last = words.get(total - 1);
         words.set(total - 1, new Word(last.startMs(),
                 Math.max(eventEndMs, last.startMs()), last.text(),
-                last.romaji(), last.endsWithSpace(), last.ruby()));
+                last.romaji(), last.endsWithSpace(), last.ruby(), last.color(),
+                last.colorBottom()));
         return words;
     }
 

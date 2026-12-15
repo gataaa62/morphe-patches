@@ -92,6 +92,17 @@ public final class LrcHub2Provider implements LyricsProvider {
     @Nullable
     @Override
     public FetchResult fetch(TrackInfo track) {
+        return fetchForVideo(track, VideoInformation.getVideoId());
+    }
+
+    /**
+     * Fetches for a named video instead of the one playing: the prefetcher asks
+     * about the successor while another track is still on, and the offset has to
+     * be the successor's, not the playing track's. A null or empty id matches no
+     * link, so the lyrics stay on the recording's clock.
+     */
+    @Nullable
+    public FetchResult fetchForVideo(TrackInfo track, @Nullable String videoId) {
         if (track.title() == null || track.title().isEmpty()
                 || track.artist() == null || track.artist().isEmpty()) {
             return null;
@@ -109,7 +120,7 @@ public final class LrcHub2Provider implements LyricsProvider {
         }
         // The answer carries no source title/artist/duration to score against; the
         // service matched it to the queried terms, as LyricsPlus is trusted to do.
-        return FetchResult.of(parseResponse(root, VideoInformation.getVideoId()), track);
+        return FetchResult.of(parseResponse(root, videoId), track);
     }
 
     static String buildUrl(TrackInfo track) throws UnsupportedEncodingException {
@@ -390,7 +401,7 @@ public final class LrcHub2Provider implements LyricsProvider {
                 shiftedWords.add(new Word(
                         shiftedStamp(word.startMs(), shiftMs),
                         shiftedStamp(word.endMs(), shiftMs),
-                        word.text(), word.romaji(), word.endsWithSpace(), word.ruby(), word.color()));
+                        word.text(), word.romaji(), word.endsWithSpace(), word.ruby(), word.color(), word.colorBottom()));
             }
             words = shiftedWords;
         }
@@ -398,7 +409,7 @@ public final class LrcHub2Provider implements LyricsProvider {
                 shiftedStamp(line.startTimeMs(), shiftMs),
                 shiftedStamp(line.endTimeMs(), shiftMs),
                 line.text(), words,
-                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color());
+                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color(), line.colorBottom());
     }
 
     private static long shiftedStamp(long stampMs, long shiftMs) {

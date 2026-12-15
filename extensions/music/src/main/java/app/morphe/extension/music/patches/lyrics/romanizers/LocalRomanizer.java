@@ -234,7 +234,7 @@ public final class LocalRomanizer {
             }
             attachPunctuation(read);
             result.add(new LyricsLine(line.startTimeMs(), line.endTimeMs(), line.text(), read,
-                    line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color()));
+                    line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color(), line.colorBottom()));
             aligned = true;
         }
 
@@ -273,7 +273,7 @@ public final class LocalRomanizer {
             if (fallback != null && !fallback.trim().isEmpty()) {
                 if (updated == null) updated = new ArrayList<>(words);
                 String outRom = w.endsWithSpace() ? (fallback.trim() + " ") : fallback.trim();
-                updated.set(i, new Word(w.startMs(), w.endMs(), w.text(), outRom, w.endsWithSpace(), w.ruby(), w.color()));
+                updated.set(i, new Word(w.startMs(), w.endMs(), w.text(), outRom, w.endsWithSpace(), w.ruby(), w.color(), w.colorBottom()));
             }
         }
         return updated != null ? updated : words;
@@ -314,7 +314,7 @@ public final class LocalRomanizer {
                 }
                 read.add(new Word(word.startMs(), word.endMs(), word.text(),
                         word.endsWithSpace() ? reading + " " : reading,
-                        word.endsWithSpace(), word.ruby(), word.color()));
+                        word.endsWithSpace(), word.ruby(), word.color(), word.colorBottom()));
                 any = true;
                 continue;
             }
@@ -331,7 +331,7 @@ public final class LocalRomanizer {
                 continue;
             }
             read.add(new Word(word.startMs(), word.endMs(), word.text(), reading,
-                    word.endsWithSpace(), word.ruby(), word.color()));
+                    word.endsWithSpace(), word.ruby(), word.color(), word.colorBottom()));
             any = true;
         }
 
@@ -373,7 +373,7 @@ public final class LocalRomanizer {
                 syllables.append(effective, tokens[at][0], tokens[at][1]);
             }
             read.add(new Word(word.startMs(), word.endMs(), word.text(), syllables.toString(),
-                    word.endsWithSpace(), word.ruby(), word.color()));
+                    word.endsWithSpace(), word.ruby(), word.color(), word.colorBottom()));
         }
         return read;
     }
@@ -835,10 +835,10 @@ public final class LocalRomanizer {
                 if (previous.romaji() == null || previous.romaji().isEmpty()) continue;
                 if (!previous.romaji().endsWith(text)) {
                     read.set(at, new Word(previous.startMs(), previous.endMs(), previous.text(),
-                            previous.romaji() + text, previous.endsWithSpace(), previous.ruby(), previous.color()));
+                            previous.romaji() + text, previous.endsWithSpace(), previous.ruby(), previous.color(), previous.colorBottom()));
                 }
                 read.set(i, new Word(read.get(i).startMs(), read.get(i).endMs(),
-                        read.get(i).text(), "", read.get(i).endsWithSpace(), read.get(i).ruby(), read.get(i).color()));
+                        read.get(i).text(), "", read.get(i).endsWithSpace(), read.get(i).ruby(), read.get(i).color(), read.get(i).colorBottom()));
                 break;
             }
         }

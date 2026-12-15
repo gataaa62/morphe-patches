@@ -253,12 +253,12 @@ public final class RubyGenerator {
 
     private static LyricsLine withWords(LyricsLine line, List<Word> words) {
         return new LyricsLine(line.startTimeMs(), line.endTimeMs(), line.text(), words,
-                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color());
+                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color(), line.colorBottom());
     }
 
     private static Word withRuby(Word word, @Nullable String ruby) {
         return new Word(word.startMs(), word.endMs(), word.text(), word.romaji(),
-                word.endsWithSpace(), ruby, word.color());
+                word.endsWithSpace(), ruby, word.color(), word.colorBottom());
     }
 
     /** Puts the source's ruby in the chosen script, or drops it when that provider is off. */
@@ -440,7 +440,7 @@ public final class RubyGenerator {
                 long wordEnd = startMs + duration * seenChars / totalLen;
                 boolean endsWithSpace = (j == totalLen) && word.endsWithSpace();
                 result.add(new Word(cursorMs, wordEnd, text.substring(i, j),
-                        null, endsWithSpace, null, word.color()));
+                        null, endsWithSpace, null, word.color(), word.colorBottom()));
                 cursorMs = wordEnd;
                 i = j;
             }
@@ -475,18 +475,18 @@ public final class RubyGenerator {
     private static List<Word> segmentedWords(LyricsLine line, @Nullable WordReadingTable table) {
         if (!line.hasWords()) {
             final long lineStart = Math.max(0L, line.startTimeMs());
-            return segmentText(line.text(), lineStart, lineStart, table, line.color());
+            return segmentText(line.text(), lineStart, lineStart, table, line.color(), line.colorBottom());
         }
 
         List<Word> expanded = new ArrayList<>(line.words().size());
         for (Word word : line.words()) {
             if (!hasRuby(word) && needsSplit(word.text(), table)) {
-                List<Word> parts = segmentText(word.text(), word.startMs(), word.endMs(), table, word.color());
+                List<Word> parts = segmentText(word.text(), word.startMs(), word.endMs(), table, word.color(), word.colorBottom());
                 if (parts.size() > 1) {
                     distributeWordRomajiToParts(word, parts, table);
                     Word last = parts.get(parts.size() - 1);
                     parts.set(parts.size() - 1, new Word(last.startMs(), last.endMs(),
-                            last.text(), last.romaji(), word.endsWithSpace(), last.ruby(), last.color()));
+                            last.text(), last.romaji(), word.endsWithSpace(), last.ruby(), last.color(), last.colorBottom()));
                     expanded.addAll(parts);
                     continue;
                 }
@@ -547,7 +547,7 @@ public final class RubyGenerator {
             }
             if (rom != null && !rom.isEmpty()) {
                 Word w = parts.get(p);
-                parts.set(p, new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby(), w.color()));
+                parts.set(p, new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby(), w.color(), w.colorBottom()));
             }
         }
     }
@@ -596,7 +596,8 @@ public final class RubyGenerator {
      * anything else, each timed by its share of the characters.
      */
     private static List<Word> segmentText(String text, long startMs, long endMs,
-                                          @Nullable WordReadingTable table, int color) {
+                                          @Nullable WordReadingTable table, int color,
+                                          int colorBottom) {
         List<String> tokens = new ArrayList<>();
         List<Boolean> trailingSpaces = new ArrayList<>();
 
@@ -655,7 +656,7 @@ public final class RubyGenerator {
         for (int idx = 0; idx < tokens.size(); idx++) {
             seenChars += tokens.get(idx).length();
             long wordEnd = startMs + duration * seenChars / totalChars;
-            words.add(new Word(cursorMs, wordEnd, tokens.get(idx), null, trailingSpaces.get(idx), null, color));
+            words.add(new Word(cursorMs, wordEnd, tokens.get(idx), null, trailingSpaces.get(idx), null, color, colorBottom));
             cursorMs = wordEnd;
         }
         return words;

@@ -27,6 +27,8 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import app.morphe.extension.music.patches.lyrics.LyricsManager;
@@ -38,6 +40,7 @@ import app.morphe.extension.music.patches.lyrics.requests.LyricsRequests;
 import app.morphe.extension.music.patches.lyrics.storage.ImportedLyricsStore;
 import app.morphe.extension.music.settings.preference.ThemedInput;
 import app.morphe.extension.music.shared.VideoInformation;
+import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.ResourceUtils;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.BaseSettings;
@@ -173,6 +176,14 @@ final class LyricsSearchDialog {
             addTallButton(content, pasteButton);
             pasteButton.setOnClickListener(view ->
                     showPasteDialog(context, manager, track, importVideoId, dialogRef));
+
+            // Writes the imported TTML back out to a file the user picks, so lyrics that
+            // arrived by paste (or were edited in place) can be kept outside the app.
+            Button exportButton = CustomDialog.createButton(context,
+                    str("morphe_music_lyrics_export_ttml"), null);
+            addTallButton(content, exportButton);
+            exportButton.setOnClickListener(view ->
+                    exportTtml(track, importVideoId));
         }
 
         // Sits with the terms rather than in the button row, which this dialog leaves empty: it
@@ -422,6 +433,72 @@ final class LyricsSearchDialog {
                 }
             });
         });
+    }
+
+    /**
+     * Loads the TTML imported for the song off the main thread, then lets the user pick
+     * where it is written. A song with nothing imported only gets a toast, so the button
+     * can stay in place instead of appearing once an import exists.
+     */
+    private static void exportTtml(TrackInfo track, String videoId) {
+        Utils.runOnBackgroundThread(() -> {
+            String ttml = ImportedLyricsStore.loadText(videoId);
+            Utils.runOnMainThread(() -> {
+                if (ttml == null || ttml.trim().isEmpty()) {
+                    Utils.showToastShort(str("morphe_music_lyrics_export_ttml_none"));
+                    return;
+                }
+                TTMLFilePicker.create(exportFileName(track),
+                        uri -> writeExportedTtml(uri, ttml));
+            });
+        });
+    }
+
+    /** Writes the exported TTML to the picked document off the main thread. */
+    private static void writeExportedTtml(@Nullable Uri uri, String ttml) {
+        if (uri == null) {
+            return;
+        }
+        Utils.runOnBackgroundThread(() -> {
+            boolean written = false;
+            Context context = Utils.getContext();
+            if (context != null) {
+                // "wt" truncates a document the user picked over an existing file.
+                try (OutputStream out = context.getContentResolver()
+                        .openOutputStream(uri, "wt")) {
+                    if (out != null) {
+                        out.write(ttml.getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                        written = true;
+                    }
+                } catch (Exception ex) {
+                    Logger.printException(() -> "Could not export the imported TTML", ex);
+                }
+            }
+            final boolean success = written;
+            Utils.runOnMainThread(() -> Utils.showToastShort(str(success
+                    ? "morphe_music_lyrics_export_ttml_success"
+                    : "morphe_music_lyrics_export_ttml_failed")));
+        });
+    }
+
+    /**
+     * The file name offered in the create-document picker: artist and title with the
+     * characters file systems reject replaced, the same way saved lyrics files are named.
+     */
+    private static String exportFileName(TrackInfo track) {
+        String name = (track.artist() + " - " + track.title())
+                .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_")
+                .replaceAll("\\s+", " ")
+                .trim();
+        // A name of only replaced characters or dots would be hidden or unusable.
+        if (name.isEmpty() || name.replaceAll("[._\\- ]", "").isEmpty()) {
+            name = "lyrics";
+        }
+        if (name.length() > 100) {
+            name = name.substring(0, 100).trim();
+        }
+        return name + ".ttml";
     }
 
     /** Adds a full-width 48dp button below the other search controls. */

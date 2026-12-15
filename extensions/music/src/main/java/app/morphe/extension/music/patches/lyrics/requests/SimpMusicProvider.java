@@ -121,7 +121,8 @@ public final class SimpMusicProvider implements LyricsProvider {
             String text = removeCjkSpaces(WHITESPACE.matcher(line.text()).replaceAll(" ").trim());
             if (!text.equals(line.text())) {
                 result.add(new LyricsLine(line.startTimeMs(), line.endTimeMs(), text, line.words(),
-                        line.agentId(), line.isDuet(), line.isBG(), line.songPart()));
+                        line.agentId(), line.isDuet(), line.isBG(), line.songPart(),
+                        line.color(), line.colorBottom()));
             } else {
                 result.add(line);
             }

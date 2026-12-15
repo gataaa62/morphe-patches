@@ -949,17 +949,17 @@ public final class LyricsFilter {
                             .trim().replaceAll("\\s+", " ");
                     if (!wt.isEmpty()) {
                         words.add(new Word(w.startMs(), w.endMs(), wt,
-                                w.romaji(), w.endsWithSpace(), w.ruby(), w.color()));
+                                w.romaji(), w.endsWithSpace(), w.ruby(), w.color(), w.colorBottom()));
                     }
                 }
                 // Only the section label and the colour are carried over. The shorter constructors this replaces also reset
                 // the end time and the agent/duet/background flags, and keeping that behavior means
                 // a text filter cannot change what an export reports for the line.
                 filtered.add(new LyricsLine(line.startTimeMs(), LyricsLine.NO_TIME, text,
-                        words, null, false, false, line.songPart(), line.color()));
+                        words, null, false, false, line.songPart(), line.color(), line.colorBottom()));
             } else {
                 filtered.add(new LyricsLine(line.startTimeMs(), LyricsLine.NO_TIME, text,
-                        List.of(), null, false, false, line.songPart(), line.color()));
+                        List.of(), null, false, false, line.songPart(), line.color(), line.colorBottom()));
             }
         }
 

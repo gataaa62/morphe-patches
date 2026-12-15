@@ -126,6 +126,22 @@ public final class LyricsCache {
         return sameVideo(videoIdByKey.get(key), videoId) ? lyrics : null;
     }
 
+    /**
+     * Whether the entry {@link #get} just answered with was stored without naming
+     * the video it was fetched for, while the video playing now is known. Such an
+     * entry answers any upload, which is fine for lyrics timed against the
+     * recording, but LRCHub2 lyrics are shifted by the matched video's offset at
+     * fetch time: an entry stored before that shift could be decided — a prefetch
+     * that did not know the successor's id — holds the unshifted stamps and must
+     * not be the final answer for a music video. Call after {@code get}, which
+     * loads the stored video id from the disk header.
+     */
+    public static boolean storedWithoutVideoId(TrackInfo track, String source,
+                                               @Nullable String videoId) {
+        return videoId != null && !videoId.isEmpty()
+                && videoIdByKey.get(key(track, source)) == null;
+    }
+
     public static void put(TrackInfo track, String source, Lyrics lyrics,
                            @Nullable String videoId) {
         String key = key(track, source);
@@ -594,7 +610,7 @@ public final class LyricsCache {
             if (origWords.isEmpty()) {
                 restored.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), lineText,
                         Collections.emptyList(), orig.agentId(), orig.isDuet(), orig.isBG(),
-                        orig.songPart(), orig.color()));
+                        orig.songPart(), orig.color(), orig.colorBottom()));
                 continue;
             }
             if (tab < 0) {
@@ -610,10 +626,10 @@ public final class LyricsCache {
             for (int w = 0; w < origWords.size(); w++) {
                 Word ow = origWords.get(w);
                 words.add(new Word(ow.startMs(), ow.endMs(), ow.text(),
-                        wordRomajis[w], ow.endsWithSpace(), ow.ruby(), ow.color()));
+                        wordRomajis[w], ow.endsWithSpace(), ow.ruby(), ow.color(), ow.colorBottom()));
             }
             restored.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), lineText, words,
-                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color()));
+                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color(), orig.colorBottom()));
         }
         return restored;
     }
@@ -1023,6 +1039,11 @@ public final class LyricsCache {
             }
             if (header.videoId() != null) {
                 videoIdByKey.put(key, header.videoId());
+            } else {
+                // The file names no video, so neither may the mirror: a stale id
+                // left by an earlier entry under this key would make an unnamed
+                // entry look timed for that video.
+                videoIdByKey.remove(key);
             }
             if (header.notFound()) {
                 return Lyrics.NOT_FOUND;

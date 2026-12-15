@@ -88,7 +88,7 @@ public final class LyricsSpanBuilder {
             if (end > start) {
                 mapped.add(new WordTiming(start, end, word.startMs(), word.endMs(),
                         word.romaji(), word.hasTrailingSpace(), word.ruby(),
-                        word.averaged(), word.wordGroup(), word.color()));
+                        word.averaged(), word.wordGroup(), word.color(), word.colorBottom()));
             }
         }
         return mapped;
@@ -268,11 +268,13 @@ public final class LyricsSpanBuilder {
                         smallIsRoma ? -1 : smallStart, smallIsRoma ? -1 : smallEnd,
                         smallIsRoma ? smallStart : -1, smallIsRoma ? smallEnd : -1,
                         isRightAligned, centered, false, baseColorOverride,
-                        mainIsOriginal ? line.color() : 0);
+                        mainIsOriginal ? line.color() : 0,
+                        mainIsOriginal ? line.colorBottom() : 0);
             } else if (mainIsOriginal && line.hasColor()) {
                 applySpans(dual, timings != null ? timings : Collections.emptyList(),
                         0, dual.length(), -1, -1, -1, -1,
-                        isRightAligned, centered, false, baseColorOverride, line.color());
+                        isRightAligned, centered, false, baseColorOverride, line.color(),
+                        line.colorBottom());
             } else {
                 boolean isRtl = isRtlText(dual);
                 dual.setSpan(new AlignmentSpan.Standard(
@@ -355,7 +357,8 @@ public final class LyricsSpanBuilder {
         ForegroundColorSpan unsungSpan = applySpans(text,
                 activeTimings != null ? activeTimings : Collections.emptyList(),
                 originalStart, originalEnd, romaStart, romaEnd, transStart, transEnd,
-                isRightAligned, centered, hasActiveWordTimings, baseColorOverride, line.color());
+                isRightAligned, centered, hasActiveWordTimings, baseColorOverride, line.color(),
+                line.colorBottom());
         final int splitOffset = (!swap && romaStart >= 0 && transStart > romaStart) ? transStart : -1;
         attachUniformSpacing(text, spacing, splitOffset);
         if (rubyStart >= 0 && rubyEnd > rubyStart) {
@@ -470,7 +473,7 @@ public final class LyricsSpanBuilder {
         for (WordTiming span : spans) {
             shifted.add(new WordTiming(span.start() + by, span.end() + by,
                     span.startMs(), span.endMs(), span.romaji(), span.hasTrailingSpace(),
-                    span.ruby(), span.averaged(), span.wordGroup(), span.color()));
+                    span.ruby(), span.averaged(), span.wordGroup(), span.color(), span.colorBottom()));
         }
         return shifted;
     }
@@ -507,7 +510,8 @@ public final class LyricsSpanBuilder {
                                                   int originalStart, int originalEnd,
                                                   int romaStart, int romaEnd, int transStart, int transEnd,
                                                   boolean isRightAligned, boolean centered, boolean applyKaraoke,
-                                                  int baseColorOverride, int lineColor) {
+                                                  int baseColorOverride, int lineColor,
+                                                  int lineColorBottom) {
         final int lineRgb = (baseColorOverride != 0 ? baseColorOverride : LyricsColors.lineTextColor()) | 0xFF000000;
         ForegroundColorSpan unsungSpan = null;
         if (romaStart >= 0 && romaEnd > romaStart) {
@@ -532,12 +536,12 @@ public final class LyricsSpanBuilder {
                 : (LyricsColors.unsungWordColor() | 0xFF000000);
         boolean hasWordColor = false;
         for (WordTiming timing : timings) {
-            if (timing.color() != 0) {
+            if (timing.color() != 0 || timing.colorBottom() != 0) {
                 hasWordColor = true;
                 break;
             }
         }
-        if (lineColor == 0 && !hasWordColor) {
+        if (lineColor == 0 && lineColorBottom == 0 && !hasWordColor) {
             if (karaoke) {
                 unsungSpan = new ForegroundColorSpan(unsung);
                 text.setSpan(unsungSpan, originalStart, originalEnd,
@@ -548,12 +552,14 @@ public final class LyricsSpanBuilder {
             // until the sweep overlay (which keeps span colours) reveals them. Gaps
             // between coloured words keep the usual unsung span so they still dim.
             if (!hasWordColor) {
-                text.setSpan(new ForegroundColorSpan(lineColor), originalStart, originalEnd,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                text.setSpan(lineColorBottom != 0
+                                ? new VerticalSplitSpan(lineColor, lineColorBottom)
+                                : new ForegroundColorSpan(lineColor),
+                        originalStart, originalEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
                 List<WordTiming> colored = new ArrayList<>();
                 for (WordTiming timing : timings) {
-                    if (timing.color() != 0) {
+                    if (timing.color() != 0 || timing.colorBottom() != 0) {
                         colored.add(timing);
                     }
                 }
@@ -572,8 +578,11 @@ public final class LyricsSpanBuilder {
                         }
                     }
                     if (end > start) {
-                        text.setSpan(new ForegroundColorSpan(timing.color()), start, end,
-                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        text.setSpan(timing.colorBottom() != 0
+                                        ? new VerticalSplitSpan(
+                                                timing.color(), timing.colorBottom())
+                                        : new ForegroundColorSpan(timing.color()),
+                                start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         cursor = end;
                     }
                 }

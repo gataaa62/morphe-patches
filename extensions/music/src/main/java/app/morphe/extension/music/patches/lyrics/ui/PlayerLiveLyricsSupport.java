@@ -548,7 +548,7 @@ final class PlayerLiveLyricsSupport {
             result.add((start == w.start() && end == w.end())
                     ? w
                     : new WordTiming(start, end, w.startMs(), w.endMs(), w.romaji(),
-                    w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup(), w.color()));
+                    w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup(), w.color(), w.colorBottom()));
             cursor = Math.max(cursor, end);
             final long itemEndMs = w.endMs() >= w.startMs() ? w.endMs() : w.startMs();
             if (prevEndMs == Long.MIN_VALUE) {

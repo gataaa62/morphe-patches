@@ -110,6 +110,31 @@ public class LyricsCacheTest {
         assertNotNull(result);
     }
 
+    // -- storedWithoutVideoId: the LRCHub2 prefetch offset guard --
+
+    @Test
+    public void entryStoredWithoutVideoIdIsFlaggedForKnownVideo() {
+        // A prefetched LRCHub2 entry from before the successor's id was passed
+        // along: it answers any upload, but its offset was never decided.
+        Lyrics lyrics = LyricsFixtures.synced(new LyricsLine(0, "hello"));
+        LyricsCache.put(track, "LRCHub2", lyrics, null);
+        assertNotNull(LyricsCache.get(track, "LRCHub2", "musicVideo1"));
+        assertTrue(LyricsCache.storedWithoutVideoId(track, "LRCHub2", "musicVideo1"));
+        // With no playing video known there is no offset to re-decide.
+        assertFalse(LyricsCache.storedWithoutVideoId(track, "LRCHub2", null));
+        assertFalse(LyricsCache.storedWithoutVideoId(track, "LRCHub2", ""));
+    }
+
+    @Test
+    public void entryStoredForThePlayingVideoIsNotFlagged() {
+        Lyrics lyrics = LyricsFixtures.synced(new LyricsLine(0, "hello"));
+        LyricsCache.put(track, "LRCHub2", lyrics, "musicVideo1");
+        assertNotNull(LyricsCache.get(track, "LRCHub2", "musicVideo1"));
+        assertFalse(LyricsCache.storedWithoutVideoId(track, "LRCHub2", "musicVideo1"));
+        // A different upload does not get this entry at all, shifted or not.
+        assertNull(LyricsCache.get(track, "LRCHub2", "audioVersion1"));
+    }
+
     // -- translation cache --
 
     @Test

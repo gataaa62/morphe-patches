@@ -2653,7 +2653,7 @@ final class LyricsLineView extends TextView {
             }
             boolean hasColoredTimings = false;
             for (WordTiming timing : sweepTimings) {
-                if (timing.color() != 0) {
+                if (timing.color() != 0 || timing.colorBottom() != 0) {
                     hasColoredTimings = true;
                     break;
                 }
@@ -2674,6 +2674,17 @@ final class LyricsLineView extends TextView {
                     if (Color.alpha(spanColor) > 0
                             && spanRgb != baseRgb
                             && spanRgb != (unsungColor & 0x00FFFFFF)) {
+                        hasColoredSpans = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasColoredSpans && text instanceof Spanned spanned) {
+                // A vertical-split span carries its colours itself, like a colour span.
+                for (VerticalSplitSpan span : spanned.getSpans(
+                        0, spanned.length(), VerticalSplitSpan.class)) {
+                    final int spanStart = spanned.getSpanStart(span);
+                    if (spanStart >= origStart) {
                         hasColoredSpans = true;
                         break;
                     }
@@ -3074,6 +3085,7 @@ final class LyricsLineView extends TextView {
                         || wa.hasTrailingSpace() != wb.hasTrailingSpace()
                         || wa.isBackground() != wb.isBackground()
                         || wa.color() != wb.color()
+                        || wa.colorBottom() != wb.colorBottom()
                         || !Objects.equals(wa.text(), wb.text())
                         || !Objects.equals(wa.romanized(), wb.romanized())
                         || !Objects.equals(wa.ruby(), wb.ruby())) {
