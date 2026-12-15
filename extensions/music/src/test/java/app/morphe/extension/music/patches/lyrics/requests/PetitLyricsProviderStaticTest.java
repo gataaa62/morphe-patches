@@ -462,6 +462,23 @@ public class PetitLyricsProviderStaticTest {
     }
 
     @Test
+    public void zipLineSyncEstimatesCharWords() {
+        // The wsy tier is not served to this clientAppId, so lsy lines carry
+        // estimated per-character timings for the karaoke sweep.
+        List<Long> timings = List.of(100L, 200L);
+        String text = "abcd\nxy";
+        List<LyricsLine> lines = PetitLyricsProvider.zipLineSync(timings, text);
+        assertEquals(2, lines.size());
+        assertEquals(4, lines.get(0).words().size());
+        assertEquals(1000L, lines.get(0).words().get(0).startMs());
+        assertEquals(1250L, lines.get(0).words().get(1).startMs());
+        assertEquals(2000L, lines.get(0).words().get(3).endMs());
+        // Last line has no next start: capped at 300 ms per character.
+        assertEquals(2, lines.get(1).words().size());
+        assertEquals(2600L, lines.get(1).words().get(1).endMs());
+    }
+
+    @Test
     public void zipLineSyncBgLine() {
         List<Long> timings = List.of(100L);
         String text = "(background)";

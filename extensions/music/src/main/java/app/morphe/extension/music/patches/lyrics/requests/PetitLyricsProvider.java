@@ -724,10 +724,66 @@ public final class PetitLyricsProvider implements LyricsProvider {
                     || (row.startsWith("[") && row.endsWith("]")))) {
                 lineText = row.substring(1, row.length() - 1).trim();
             }
-            lines.add(new LyricsLine(startMs, endMs, lineText, List.of(), null, false, isBg, null));
+            lines.add(new LyricsLine(startMs, endMs, lineText,
+                    estimateCharWords(lineText, startMs, endMs), null, false, isBg, null));
         }
         LRCParser.markEchoesAsBackground(lines);
         return lines;
+    }
+
+    /**
+     * Estimated per-character timings for a line-sync (lsy) line.
+     *
+     * <p>The API does not serve the word-sync (wsy) tier to this provider's clientAppId:
+     * a lyricsType=3 request comes back downgraded to lyricsType=2 (lsy) even for songs
+     * whose availableLyricsType is 3, so real word timings are unreachable here. To still
+     * give the karaoke sweep something to follow, the line's characters are spread evenly
+     * across the line span, capped at {@link #EST_CAP_MS_PER_CHAR} per character so a long
+     * instrumental gap after the line does not stretch its characters across the gap.
+     * These are estimates, never measured timing.
+     */
+    private static final long EST_CAP_MS_PER_CHAR = 300;
+    private static final long EST_MIN_MS_PER_CHAR = 50;
+
+    static List<Word> estimateCharWords(String text, long startMs, long endMs) {
+        int timedChars = 0;
+        for (int j = 0; j < text.length(); ) {
+            int cp = text.codePointAt(j);
+            if (!Character.isWhitespace(cp)) {
+                timedChars++;
+            }
+            j += Character.charCount(cp);
+        }
+        if (timedChars == 0) {
+            return List.of();
+        }
+        long capSpan = timedChars * EST_CAP_MS_PER_CHAR;
+        long avail = endMs - startMs;
+        long span = avail > 0 ? Math.min(avail, capSpan) : timedChars * EST_MIN_MS_PER_CHAR;
+        if (span < timedChars) {
+            span = timedChars;
+        }
+        List<Word> words = new ArrayList<>(timedChars);
+        int k = 0;
+        for (int j = 0; j < text.length(); ) {
+            int cp = text.codePointAt(j);
+            int len = Character.charCount(cp);
+            if (Character.isWhitespace(cp)) {
+                if (!words.isEmpty()) {
+                    Word prev = words.get(words.size() - 1);
+                    words.set(words.size() - 1, new Word(prev.startMs(), prev.endMs(),
+                            prev.text(), prev.romaji(), true, prev.ruby(), prev.color()));
+                }
+            } else {
+                long wordStart = startMs + Math.round(span * (double) k / timedChars);
+                long wordEnd = startMs + Math.round(span * (double) (k + 1) / timedChars);
+                words.add(new Word(wordStart, Math.max(wordStart + 1, wordEnd),
+                        text.substring(j, j + len), null, false));
+                k++;
+            }
+            j += len;
+        }
+        return words;
     }
 
     static String buildLrc(List<LyricsLine> lines) {
