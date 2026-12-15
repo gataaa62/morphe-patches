@@ -1002,6 +1002,12 @@ Required cookies: SID, HSID, SSID, SAPISID, __Secure-3PAPISID, __Secure-1PAPISID
     <string name="morphe_music_lyrics_import_ttml_cleared">Imported lyrics cleared</string>
     <string name="morphe_music_lyrics_import_ttml_clear_failed">Could not clear the imported lyrics</string>
     <string name="morphe_music_lyrics_import_ttml_stale">The song changed while importing the file</string>
+    <string name="morphe_music_lyrics_import_ttml_text">Paste TTML text</string>
+    <string name="morphe_music_lyrics_import_ttml_text_hint">Paste TTML here</string>
+    <string name="morphe_music_lyrics_import_ttml_text_button">Import</string>
+    <string name="morphe_music_lyrics_import_ttml_text_success">Imported lyrics from the pasted text</string>
+    <string name="morphe_music_lyrics_import_ttml_text_invalid">The pasted text has no TTML lyrics</string>
+    <string name="morphe_music_lyrics_import_ttml_text_stale">The song changed while importing the text</string>
     <string name="morphe_music_lyrics_saved">Saved</string>
     <string name="morphe_music_lyrics_written_by">Written by: %s</string>
     <string name="morphe_music_lyrics_word_sync_title">Highlight synced words or syllables</string>

@@ -933,6 +933,12 @@ Cookie を貼り付ける手順:
   <string name="morphe_music_lyrics_import_ttml_cleared">インポートした歌詞を消去しました</string>
   <string name="morphe_music_lyrics_import_ttml_clear_failed">インポートした歌詞を消去できませんでした</string>
   <string name="morphe_music_lyrics_import_ttml_stale">ファイルのインポート中に曲が変更されました</string>
+  <string name="morphe_music_lyrics_import_ttml_text">TTMLテキストを貼り付け</string>
+  <string name="morphe_music_lyrics_import_ttml_text_hint">ここにTTMLを貼り付け</string>
+  <string name="morphe_music_lyrics_import_ttml_text_button">インポート</string>
+  <string name="morphe_music_lyrics_import_ttml_text_success">貼り付けたテキストから歌詞をインポートしました</string>
+  <string name="morphe_music_lyrics_import_ttml_text_invalid">貼り付けたテキストにTTML形式の歌詞が含まれていません</string>
+  <string name="morphe_music_lyrics_import_ttml_text_stale">テキストのインポート中に曲が変更されました</string>
   <string name="morphe_music_lyrics_saved">保存しました</string>
   <string name="morphe_music_lyrics_written_by">作詞: %s</string>
   <string name="morphe_music_lyrics_word_sync_title">同期中の単語や音節をハイライト表示</string>

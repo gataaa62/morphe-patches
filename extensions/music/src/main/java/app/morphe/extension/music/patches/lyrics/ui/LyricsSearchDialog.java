@@ -14,11 +14,13 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -164,6 +166,13 @@ final class LyricsSearchDialog {
                 });
                 return true;
             });
+
+            // Same import slot as the file button, for TTML pasted as text instead.
+            Button pasteButton = CustomDialog.createButton(context,
+                    str("morphe_music_lyrics_import_ttml_text"), null);
+            addTallButton(content, pasteButton);
+            pasteButton.setOnClickListener(view ->
+                    showPasteDialog(context, manager, track, importVideoId, dialogRef));
         }
 
         // Sits with the terms rather than in the button row, which this dialog leaves empty: it
@@ -326,6 +335,87 @@ final class LyricsSearchDialog {
                     return;
                 }
                 Utils.showToastShort(str("morphe_music_lyrics_import_ttml_success"));
+                SlideDialog dialog = dialogRef[0];
+                if (dialog != null) {
+                    dialog.dismissImmediately();
+                }
+            });
+        });
+    }
+
+    /**
+     * The paste counterpart of the file import: a multi-line field for TTML text, starting
+     * from the TTML already imported for the song so it can be edited in place. The import
+     * button sits in the content rather than in the button row, so a rejected paste keeps
+     * the dialog (and the text) open instead of dismissing it.
+     */
+    private static void showPasteDialog(Context context, LyricsManager manager, TrackInfo track,
+                                        String videoId, SlideDialog[] dialogRef) {
+        EditText input = CustomDialog.createEditText(context);
+        input.setSingleLine(false);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setHint(str("morphe_music_lyrics_import_ttml_text_hint"));
+
+        final CustomDialog[] pasteRef = new CustomDialog[1];
+        Button importButton = CustomDialog.createButton(context,
+                str("morphe_music_lyrics_import_ttml_text_button"),
+                () -> importTtmlText(manager, track, videoId,
+                        input.getText().toString(), dialogRef, pasteRef));
+
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Dim.dp(240));
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Dim.dp(48));
+        buttonParams.topMargin = Dim.dp12;
+
+        CustomDialog pasteDialog = new CustomDialog.Builder(context)
+                .setTitle(str("morphe_music_lyrics_import_ttml_text"))
+                .addContent(input, inputParams)
+                .addContent(importButton, buttonParams)
+                .setCancelButton()
+                .build();
+        pasteRef[0] = pasteDialog;
+        pasteDialog.show();
+        input.requestFocus();
+
+        // Prefill off the main thread, and only into a field the user has not typed in yet.
+        Utils.runOnBackgroundThread(() -> {
+            String existing = ImportedLyricsStore.loadText(videoId);
+            if (existing == null || existing.isEmpty()) {
+                return;
+            }
+            Utils.runOnMainThread(() -> {
+                if (pasteDialog.getDialog().isShowing()
+                        && input.getText().toString().isEmpty()) {
+                    input.setText(existing);
+                    input.setSelection(0);
+                }
+            });
+        });
+    }
+
+    /** The text counterpart of {@link #importTtml}, with the same toasts and closing. */
+    private static void importTtmlText(LyricsManager manager, TrackInfo track, String videoId,
+                                       String text, SlideDialog[] dialogRef,
+                                       CustomDialog[] pasteRef) {
+        Utils.runOnBackgroundThread(() -> {
+            Lyrics imported = ImportedLyricsStore.importText(videoId, text, track);
+            Utils.runOnMainThread(() -> {
+                if (imported == null) {
+                    Utils.showToastShort(str("morphe_music_lyrics_import_ttml_text_invalid"));
+                    return;
+                }
+                CustomDialog pasteDialog = pasteRef[0];
+                if (pasteDialog != null) {
+                    pasteDialog.dismiss();
+                }
+                if (!manager.publishImported(videoId, imported)) {
+                    Utils.showToastShort(str("morphe_music_lyrics_import_ttml_text_stale"));
+                    return;
+                }
+                Utils.showToastShort(str("morphe_music_lyrics_import_ttml_text_success"));
                 SlideDialog dialog = dialogRef[0];
                 if (dialog != null) {
                     dialog.dismissImmediately();

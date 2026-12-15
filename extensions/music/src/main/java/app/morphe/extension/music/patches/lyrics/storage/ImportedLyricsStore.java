@@ -64,22 +64,79 @@ public final class ImportedLyricsStore {
                 Logger.printInfo(() -> "Could not open the TTML file: " + uri);
                 return null;
             }
-            String ttml = stripBom(readFully(in));
-            Lyrics parsed = parse(ttml);
-            if (parsed == null || !LyricsMatch.isValidLyrics(parsed, track)) {
-                Logger.printInfo(() -> "The picked file has no usable TTML lyrics: " + uri);
-                return null;
-            }
-
-            File file = fileFor(videoId);
-            if (file == null) {
-                Logger.printInfo(() -> "The imported lyrics directory is not available");
-                return null;
-            }
-            writeAtomically(file, ttml);
-            return parsed;
+            return importTtml(videoId, readFully(in), track);
         } catch (Exception ex) {
             Logger.printException(() -> "importFile failure", ex);
+            return null;
+        }
+    }
+
+    /**
+     * Parses TTML text the user pasted, and keeps it for the video id if it holds lyrics.
+     * Replaces lyrics imported earlier for the same video id. Blocks on file IO.
+     *
+     * @return The parsed lyrics, or null if the text is empty, too large or has no lyrics.
+     */
+    @Nullable
+    public static Lyrics importText(String videoId, @Nullable String text, TrackInfo track) {
+        Utils.verifyOffMainThread();
+        if (!isSafeVideoId(videoId) || text == null) {
+            return null;
+        }
+        try {
+            return importTtml(videoId, text, track);
+        } catch (Exception ex) {
+            Logger.printException(() -> "importText failure", ex);
+            return null;
+        }
+    }
+
+    /** Shared tail of the file and text imports: validate, then keep the TTML as given. */
+    @Nullable
+    private static Lyrics importTtml(String videoId, String text, TrackInfo track)
+            throws IOException {
+        // Pasted text often carries surrounding whitespace, which the XML parser rejects
+        // before the root element, so the trimmed text is what gets parsed and kept.
+        String ttml = stripBom(text).trim();
+        if (ttml.isEmpty()
+                || ttml.getBytes(StandardCharsets.UTF_8).length > MAX_TTML_BYTES) {
+            Logger.printInfo(() -> "The TTML text is empty or too large");
+            return null;
+        }
+        Lyrics parsed = parse(ttml);
+        if (parsed == null || !LyricsMatch.isValidLyrics(parsed, track)) {
+            Logger.printInfo(() -> "The TTML text has no usable lyrics");
+            return null;
+        }
+
+        File file = fileFor(videoId);
+        if (file == null) {
+            Logger.printInfo(() -> "The imported lyrics directory is not available");
+            return null;
+        }
+        writeAtomically(file, ttml);
+        return parsed;
+    }
+
+    /**
+     * Blocks on file IO.
+     *
+     * @return The TTML text imported for the video id, or null if there is none. Lets the
+     *         paste dialog start from the lyrics already imported, so they can be edited.
+     */
+    @Nullable
+    public static String loadText(@Nullable String videoId) {
+        if (!isSafeVideoId(videoId)) {
+            return null;
+        }
+        File file = fileFor(videoId);
+        if (file == null || !file.isFile() || file.length() > MAX_TTML_BYTES) {
+            return null;
+        }
+        try {
+            return stripBom(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            Logger.printException(() -> "loadText failure", ex);
             return null;
         }
     }
