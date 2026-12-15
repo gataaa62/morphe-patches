@@ -366,6 +366,7 @@ public final class LyricsPanelView extends FrameLayout
     private boolean shareExportInProgress;
     private final ProgressBar progressBar;
     private final TextView transcribePromptView;
+    private final TextView emptyPromptView;
     private final TextView jumpToCurrentView;
     private final LyricsFullscreenController fullscreenController;
 
@@ -855,6 +856,25 @@ public final class LyricsPanelView extends FrameLayout
         // Clears the pinned button row, which is where the rest of the panel puts its controls.
         promptParams.bottomMargin = Dim.dp(200);
         addView(transcribePromptView, promptParams);
+
+        // When no provider has lyrics the app panel only shows its own error, and the
+        // search dialog (with TTML import) sits behind the refresh button of a panel
+        // that is not shown. This prompt keeps the panel open in that state and opens
+        // the search dialog on tap, so lyrics can still be imported by hand.
+        emptyPromptView = new TextView(context);
+        LyricsViewSupport.applyFooterStyle(emptyPromptView);
+        emptyPromptView.setGravity(Gravity.CENTER);
+        emptyPromptView.setVisibility(GONE);
+        emptyPromptView.setOnClickListener(view -> openSearchDialog());
+        ViewAnimations.applyPressEffect(emptyPromptView);
+        LayoutParams emptyPromptParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        emptyPromptParams.leftMargin = Dim.dp32;
+        emptyPromptParams.rightMargin = Dim.dp32;
+        emptyPromptParams.bottomMargin = Dim.dp(200);
+        addView(emptyPromptView, emptyPromptParams);
 
         // Added last, and outside the scroll view, so the buttons stay pinned at the
         // bottom while the lyrics scroll behind them, the way the app does it.
@@ -1697,10 +1717,21 @@ public final class LyricsPanelView extends FrameLayout
                     if (state != LyricsManager.State.ERROR && showTranscribePrompt()) {
                         // There is nothing to show but a way to get some, so the panel stays
                         // open around it instead of handing the screen back to the app.
+                        hideEmptyPrompt();
+                        setOverlayVisible(true);
+                        showOnlyRefreshButton();
+                    } else if (state == LyricsManager.State.NOT_FOUND
+                            || state == LyricsManager.State.ERROR) {
+                        // Handing the screen back leaves only the app error (e.g. [400])
+                        // and no way into the search dialog, so TTML import is unreachable
+                        // exactly for the tracks that need it. Stay open with a prompt.
+                        hideTranscribePrompt();
+                        showEmptyPrompt();
                         setOverlayVisible(true);
                         showOnlyRefreshButton();
                     } else {
                         hideTranscribePrompt();
+                        hideEmptyPrompt();
                         setOverlayVisible(false);
                     }
                     break;
@@ -1937,6 +1968,7 @@ public final class LyricsPanelView extends FrameLayout
     }
 
     private void showLoading() {
+        hideEmptyPrompt();
         clearLines();
         footerContainer.setVisibility(GONE);
         buttonRow.setVisibility(GONE);
@@ -2092,6 +2124,7 @@ public final class LyricsPanelView extends FrameLayout
         offsetSliderBarView.setTextColor(color);
         LyricsViewSupport.applyFooterStyle(footerView);
         LyricsViewSupport.applyFooterStyle(transcribePromptView);
+        LyricsViewSupport.applyFooterStyle(emptyPromptView);
         retintButton(translateView);
         retintButton(romanizeView);
         retintButton(dualPillView);
@@ -2135,6 +2168,7 @@ public final class LyricsPanelView extends FrameLayout
     }
 
     private void showLyrics(Lyrics newLyrics) {
+        hideEmptyPrompt();
         try {
             applyBackground();
             applyTextColorOverrideForCurrentState();
@@ -5041,13 +5075,29 @@ public final class LyricsPanelView extends FrameLayout
     }
 
     private void onRefreshLongPressed() {
+        if (refreshView == null) {
+            return;
+        }
+        openSearchDialog();
+    }
+
+    private void openSearchDialog() {
         try {
-            if (refreshView == null) {
-                return;
-            }
             LyricsSearchDialog.show(getContext(), LyricsManager.getInstance(), this);
         } catch (Throwable ex) {
-            Logger.printDebug(() -> "onRefreshLongPressed failure: " + ex);
+            Logger.printDebug(() -> "openSearchDialog failure: " + ex);
+        }
+    }
+
+    private void showEmptyPrompt() {
+        emptyPromptView.setText(str("morphe_music_lyrics_empty_prompt"));
+        emptyPromptView.setVisibility(VISIBLE);
+        progressBar.setVisibility(GONE);
+    }
+
+    private void hideEmptyPrompt() {
+        if (emptyPromptView.getVisibility() != GONE) {
+            emptyPromptView.setVisibility(GONE);
         }
     }
 
@@ -7155,6 +7205,7 @@ public final class LyricsPanelView extends FrameLayout
         creditView.setTypeface(LyricsFontManager.regularOrMainTypeface());
         LyricsViewSupport.applyFooterStyle(footerView);
         LyricsViewSupport.applyFooterStyle(transcribePromptView);
+        LyricsViewSupport.applyFooterStyle(emptyPromptView);
         lastBuiltInPlaceSignature = null;
         Lyrics current = lyrics;
         if (current != null && !current.isEmpty()) {

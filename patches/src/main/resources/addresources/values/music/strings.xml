@@ -1203,6 +1203,7 @@ Tap below twice to record a SponsorBlock segment"</string>
     <string name="morphe_music_lyrics_transcribe_aligning">Aligning</string>
     <string name="morphe_music_lyrics_transcribe_apply_align">Apply alignment</string>
     <string name="morphe_music_lyrics_transcribe_prompt">Request QuickLRC transcription</string>
+    <string name="morphe_music_lyrics_empty_prompt">No lyrics found. Tap to search or import TTML</string>
     <string name="morphe_music_lyrics_transcribe_working">Transcribing</string>
     <string name="morphe_music_lyrics_transcribe_cancelled">Transcription cancelled</string>
     <string name="morphe_music_lyrics_transcribe_local_unsupported">Only tracks played from YouTube can be transcribed</string>

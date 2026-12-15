@@ -1133,6 +1133,7 @@ Cookie を貼り付ける手順:
   <string name="morphe_music_lyrics_transcribe_aligning">整列中</string>
   <string name="morphe_music_lyrics_transcribe_apply_align">整列を適用</string>
   <string name="morphe_music_lyrics_transcribe_prompt">QuickLRCの変換をリクエスト</string>
+  <string name="morphe_music_lyrics_empty_prompt">歌詞が見つかりませんでした。タップして検索・TTML取込</string>
   <string name="morphe_music_lyrics_transcribe_working">変換中</string>
   <string name="morphe_music_lyrics_transcribe_cancelled">変換がキャンセルされました</string>
   <string name="morphe_music_lyrics_transcribe_local_unsupported">YouTubeから再生されたトラックのみ変換可能です</string>
