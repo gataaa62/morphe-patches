@@ -1,3 +1,9 @@
+## [1.3.2](https://github.com/gataaa62/morphe-patches/compare/v1.3.1...v1.3.2) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* Keep lyrics panel with import prompt when no lyrics found ([a700d13](https://github.com/gataaa62/morphe-patches/commit/a700d132950cf7c9267c09e64c7035a9d4554e62))
+
 ## [1.3.1](https://github.com/gataaa62/morphe-patches/compare/v1.3.0...v1.3.1) (2026-12-15)
 
 ### 🐛 Bug Fixes
