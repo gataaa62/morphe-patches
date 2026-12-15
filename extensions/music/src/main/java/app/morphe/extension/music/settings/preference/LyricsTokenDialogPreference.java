@@ -24,6 +24,7 @@ import app.morphe.extension.music.patches.lyrics.requests.AppleMusicProvider;
 import app.morphe.extension.music.patches.lyrics.requests.CaptionsFetcher;
 import app.morphe.extension.music.patches.lyrics.requests.DeezerProvider;
 import app.morphe.extension.music.patches.lyrics.requests.MusixmatchProvider;
+import app.morphe.extension.music.patches.lyrics.requests.PetitLyricsProvider;
 import app.morphe.extension.music.patches.lyrics.requests.SpicyLyricsProvider;
 import app.morphe.extension.music.patches.lyrics.requests.SpotifyProvider;
 import app.morphe.extension.music.settings.Settings;
@@ -178,6 +179,21 @@ public class LyricsTokenDialogPreference extends Preference {
                 false,
                 SpicyLyricsProvider::validateKey,
                 "morphe_music_spicylyrics_key_optional_hint");
+    }
+
+    public static LyricsTokenDialogPreference petitlyrics(Context context) {
+        return new LyricsTokenDialogPreference(context,
+                "morphe_music_petitlyrics_license_title",
+                "morphe_music_petitlyrics_license_dialog_instruction",
+                "morphe_music_petitlyrics_license_dialog_hint",
+                "morphe_music_petitlyrics_license_toast_saved",
+                "morphe_music_petitlyrics_license_toast_cleared",
+                "morphe_music_petitlyrics_license_toast_invalid",
+                Settings.PETITLYRICS_LICENSE,
+                "https://petitlyrics.com/",
+                false,
+                PetitLyricsProvider::validateLicense,
+                "morphe_music_petitlyrics_license_optional_hint");
     }
 
     public static LyricsTokenDialogPreference musixmatch(Context context) {

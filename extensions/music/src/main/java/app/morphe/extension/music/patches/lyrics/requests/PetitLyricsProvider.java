@@ -31,6 +31,7 @@ import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
 import app.morphe.extension.music.patches.lyrics.model.Word;
 import app.morphe.extension.music.patches.lyrics.parsers.LRCParser;
 import app.morphe.extension.music.patches.lyrics.romanizers.ScriptDetector;
+import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.requests.Requester;
 
@@ -1057,19 +1058,83 @@ public final class PetitLyricsProvider implements LyricsProvider {
                 text, "txt", sourceUrl(stash.sourceLyricsId), null, null);
     }
 
+    // The built-in client id only ever gets line sync back; word sync (wsy) is
+    // served to client ids derived from an SDK license. The license is entered
+    // by the user in settings and never leaves the device except as the
+    // derived id and host below.
+    private static final byte[] LICENSE_XOR_BYTES = {0x33, 0x34, 0x33, 0x36, 0x38, 0x30};
+
+    /** Whether the value looks like an SDK license this provider can derive from. */
+    public static boolean validateLicense(String license) {
+        return deriveClientAppId(license) != null;
+    }
+
+    /** Derives the clientAppId from an 80-character SDK license, or null if invalid. */
+    @Nullable
+    static String deriveClientAppId(@Nullable String license) {
+        if (license == null) {
+            return null;
+        }
+        String value = license.trim();
+        if (value.length() != 80) {
+            return null;
+        }
+        String check = value.substring(7, 8) + value.substring(15, 16);
+        if (!"10".equals(check)) {
+            return null;
+        }
+        byte[] tail = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            int idx = 34 + 9 * i;
+            int digit;
+            try {
+                digit = Integer.parseInt(value.substring(idx, idx + 1));
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+            tail[i] = (byte) (digit ^ LICENSE_XOR_BYTES[i]);
+        }
+        return value.substring(16, 17)
+                + value.substring(25, 26)
+                + new String(tail, StandardCharsets.UTF_8);
+    }
+
+    /** API URL for a derived client id: its first two characters are the host subdomain. */
+    static String licensedApiUrl(String clientAppId) {
+        String sub = clientAppId.length() > 1 ? clientAppId.substring(0, 2).trim() : "";
+        if (sub.isEmpty()) {
+            sub = "ea";
+        }
+        return "https://" + sub + ".petitlyrics.com/api/GetPetitLyricsData.php";
+    }
+
     @Nullable
     private Response request(TrackInfo track, int lyricsType) throws Exception {
+        String licensedId = deriveClientAppId(Settings.PETITLYRICS_LICENSE.get());
+        if (licensedId != null) {
+            Response licensed = request(track, lyricsType, licensedId, licensedApiUrl(licensedId));
+            if (licensed != null) {
+                return licensed;
+            }
+            Logger.printDebug(() -> "PetitLyrics licensed request failed, falling back");
+        }
+        return request(track, lyricsType, CLIENT_APP_ID, API_URL);
+    }
+
+    @Nullable
+    private Response request(TrackInfo track, int lyricsType, String clientAppId, String apiUrl)
+            throws Exception {
         LyricsRequests.throttle(lastRequestTime, REQUEST_THROTTLE_MS);
 
         String title = cleanTitle(track.title());
-        String form = "clientAppId=" + LyricsRequests.encode(CLIENT_APP_ID) +
+        String form = "clientAppId=" + LyricsRequests.encode(clientAppId) +
                 "&terminalType=" + LyricsRequests.encode(TERMINAL_TYPE) +
                 "&lyricsType=" + lyricsType +
                 "&key_title=" + LyricsRequests.encode(title) +
                 "&key_artist=" + LyricsRequests.encode(track.artist()) +
                 "&key_album=" + LyricsRequests.encode(track.album());
 
-        var connection = LyricsRequests.postForm(API_URL, form,
+        var connection = LyricsRequests.postForm(apiUrl, form,
                 Map.of("User-Agent", LyricsRequests.CHROME_DESKTOP_USER_AGENT));
         int httpCode = connection.getResponseCode();
         if (httpCode != Requester.HTTP_STATUS_CODE_SUCCESS) {

@@ -841,6 +841,13 @@ Steps:
     <string name="morphe_music_deezer_arl_toast_saved">Deezer: arl saved</string>
     <string name="morphe_music_deezer_arl_toast_cleared">Deezer: arl cleared</string>
     <string name="morphe_music_deezer_arl_toast_invalid">Deezer: invalid arl - please check and try again</string>
+    <string name="morphe_music_petitlyrics_license_title">PetitLyrics SDK license</string>
+    <string name="morphe_music_petitlyrics_license_dialog_instruction">Paste your PetitLyrics SDK license to fetch real word-synced lyrics. The license is stored only on this device.</string>
+    <string name="morphe_music_petitlyrics_license_dialog_hint" translatable="false">SDK license</string>
+    <string name="morphe_music_petitlyrics_license_toast_saved">PetitLyrics: SDK license saved</string>
+    <string name="morphe_music_petitlyrics_license_toast_cleared">PetitLyrics: SDK license cleared</string>
+    <string name="morphe_music_petitlyrics_license_toast_invalid">PetitLyrics: invalid SDK license - please check and try again</string>
+    <string name="morphe_music_petitlyrics_license_optional_hint">The license is optional. Without it, PetitLyrics returns line-synced lyrics only</string>
     <string name="morphe_music_musixmatch_token_title">Musixmatch Token</string>
     <string name="morphe_music_musixmatch_token_dialog_instruction">Add a token only to use your own account. It has to come from the Musixmatch Android app: tokens copied from musixmatch.com belong to the retired desktop client and the API refuses them</string>
     <string name="morphe_music_musixmatch_token_optional_hint">Musixmatch works without a token, so this field can stay empty</string>

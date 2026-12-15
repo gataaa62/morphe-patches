@@ -775,6 +775,12 @@ Cookie を貼り付ける手順:
   <string name="morphe_music_deezer_arl_toast_saved">Deezer: arl を保存しました</string>
   <string name="morphe_music_deezer_arl_toast_cleared">Deezer: arl を削除しました</string>
   <string name="morphe_music_deezer_arl_toast_invalid">Deezer: 無効なarlです - 確認してもう一度お試しください</string>
+  <string name="morphe_music_petitlyrics_license_title">PetitLyrics SDKライセンス</string>
+  <string name="morphe_music_petitlyrics_license_dialog_instruction">本物の単語同期歌詞を取得するには、PetitLyrics SDKライセンスを貼り付けてください。ライセンスはこの端末内にのみ保存されます。</string>
+  <string name="morphe_music_petitlyrics_license_toast_saved">PetitLyrics: SDKライセンスを保存しました</string>
+  <string name="morphe_music_petitlyrics_license_toast_cleared">PetitLyrics: SDKライセンスを削除しました</string>
+  <string name="morphe_music_petitlyrics_license_toast_invalid">PetitLyrics: SDKライセンスが無効です - 確認してもう一度お試しください</string>
+  <string name="morphe_music_petitlyrics_license_optional_hint">ライセンスは任意です。ない場合、PetitLyricsは行同期歌詞のみを返します</string>
   <string name="morphe_music_musixmatch_token_title">Musixmatch Token</string>
   <string name="morphe_music_musixmatch_token_dialog_instruction">トークンを追加するのは、自分のアカウントを使用する場合のみです。これは Musixmatch Android アプリから取得する必要があります: musixmatch.com からコピーしたトークンは廃止されたデスクトップクライアント用であり、API はそれらを拒否します</string>
   <string name="morphe_music_musixmatch_token_optional_hint">Musixmatch はトークンなしでも動作するため、このフィールドは空のままで構いません</string>

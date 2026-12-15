@@ -899,7 +899,7 @@ public final class LyricsOrderedListPreference extends Preference {
 
     private static boolean hasTokenDialog(String id) {
         return switch (id) {
-            case "Captions", "Apple", "Spotify", "Deezer", "Musixmatch", "SpicyLyrics" -> true;
+            case "Captions", "Apple", "Spotify", "Deezer", "Musixmatch", "SpicyLyrics", "PetitLyrics" -> true;
             default -> false;
         };
     }
@@ -914,6 +914,7 @@ public final class LyricsOrderedListPreference extends Preference {
             case "Deezer":      pref = LyricsTokenDialogPreference.deezer(context); break;
             case "Musixmatch":  pref = LyricsTokenDialogPreference.musixmatch(context); break;
             case "SpicyLyrics": pref = LyricsTokenDialogPreference.spicy(context); break;
+            case "PetitLyrics": pref = LyricsTokenDialogPreference.petitlyrics(context); break;
             default: return;
         }
         pref.showDialog(onTokenSaved);
