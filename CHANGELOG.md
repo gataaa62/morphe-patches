@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/gataaa62/morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-15)
+
+### ✨ New Features
+
+* Paste TTML text to import lyrics ([3e4d6d7](https://github.com/gataaa62/morphe-patches/commit/3e4d6d79a92a6dfb762aafc56581447ff6d3525d))
+
 ## 1.0.0 (2026-12-15)
 
 ### ⚠ BREAKING CHANGES
