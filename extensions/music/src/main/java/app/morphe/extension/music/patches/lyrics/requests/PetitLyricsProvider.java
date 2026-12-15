@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
@@ -45,6 +46,12 @@ public final class PetitLyricsProvider implements LyricsProvider {
 
     private static final long REQUEST_THROTTLE_MS = 500;
     private static final AtomicLong lastRequestTime = new AtomicLong(0);
+
+    /**
+     * The official SDK sends a random user id with every request; without one the
+     * server downgrades even licensed requests to line sync.
+     */
+    private static final String USER_ID = UUID.randomUUID().toString();
 
     private static final int TIER_UNSYNCED = 1;
     private static final int TIER_LINE_SYNC = 2;
@@ -817,6 +824,17 @@ public final class PetitLyricsProvider implements LyricsProvider {
         return "PetitLyrics";
     }
 
+    /** So the refresh button refetches instead of only cycling the candidate queue. */
+    @Override
+    public boolean hasCandidates() {
+        return true;
+    }
+
+    /** Whether a usable SDK license is entered, making real word sync reachable. */
+    public static boolean isLicensed() {
+        return deriveClientAppId(Settings.PETITLYRICS_LICENSE.get()) != null;
+    }
+
     @Nullable
     @Override
     public FetchResult fetch(TrackInfo track) {
@@ -1128,6 +1146,7 @@ public final class PetitLyricsProvider implements LyricsProvider {
 
         String title = cleanTitle(track.title());
         String form = "clientAppId=" + LyricsRequests.encode(clientAppId) +
+                "&userId=" + LyricsRequests.encode(USER_ID) +
                 "&terminalType=" + LyricsRequests.encode(TERMINAL_TYPE) +
                 "&lyricsType=" + lyricsType +
                 "&key_title=" + LyricsRequests.encode(title) +

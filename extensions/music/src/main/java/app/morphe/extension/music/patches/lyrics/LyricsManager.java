@@ -59,6 +59,7 @@ import app.morphe.extension.music.patches.lyrics.requests.LocalLyricsFetcher;
 import app.morphe.extension.music.patches.lyrics.requests.LunaBeatProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LyricsRequests;
+import app.morphe.extension.music.patches.lyrics.requests.PetitLyricsProvider;
 import app.morphe.extension.music.patches.lyrics.storage.ImportedLyricsStore;
 import app.morphe.extension.music.patches.lyrics.storage.LyricsCache;
 import app.morphe.extension.music.patches.lyrics.storage.TrackOffsetStore;
@@ -1742,7 +1743,14 @@ public final class LyricsManager {
         for (LyricsProvider provider : providers) {
             Lyrics cached = LyricsCache.get(track, provider.name(), preferenceVideoId);
             if (cached != null && cached != Lyrics.NOT_FOUND) {
-                if (!wantWordSync || LyricsRequests.syncRank(cached) == 2) {
+                // Estimated character timings cached before a PetitLyrics license was
+                // entered rank as word sync, which would keep real wsy from ever being
+                // fetched. With a license, only a cached wsy entry may answer.
+                boolean stalePetitEstimate = provider instanceof PetitLyricsProvider
+                        && PetitLyricsProvider.isLicensed()
+                        && !"wsy".equals(cached.formatType());
+                if (!stalePetitEstimate
+                        && (!wantWordSync || LyricsRequests.syncRank(cached) == 2)) {
                     publishFromLookup(id, cached);
                     if (!suppressed) {
                         return;
