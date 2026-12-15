@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/gataaa62/morphe-patches/compare/v1.3.0...v1.3.1) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* Fetch real PetitLyrics word sync when licensed ([0cded6d](https://github.com/gataaa62/morphe-patches/commit/0cded6dcbc115f0472b79e485321b59b234b46cd))
+
 ## [1.3.0](https://github.com/gataaa62/morphe-patches/compare/v1.2.0...v1.3.0) (2026-12-15)
 
 ### ✨ New Features
