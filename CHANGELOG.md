@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/gataaa62/morphe-patches/compare/v1.2.0...v1.3.0) (2026-12-15)
+
+### ✨ New Features
+
+* PetitLyrics SDK license input for word-synced lyrics ([8f7c4a1](https://github.com/gataaa62/morphe-patches/commit/8f7c4a1b4eebb28ae58370e0f77f067096a81872))
+
 ## [1.2.0](https://github.com/gataaa62/morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-15)
 
 ### ✨ New Features
