@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/gataaa62/morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-15)
+
+### ✨ New Features
+
+* Estimate per-character timing for PetitLyrics line sync ([33cb5ba](https://github.com/gataaa62/morphe-patches/commit/33cb5bab24b796db0b18ad387f8f53c1d4f98fef))
+
 ## [1.1.0](https://github.com/gataaa62/morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-15)
 
 ### ✨ New Features
