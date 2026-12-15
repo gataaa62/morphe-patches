@@ -140,8 +140,9 @@ public final class LrcHub2Provider implements LyricsProvider {
                     LyricsRequests.logFailure(name(), connection);
                     return null;
                 }
+                final int attemptNumber = attempt + 1;
                 Logger.printDebug(() -> name() + " request busy (503), attempt "
-                        + (attempt + 1) + " of " + ATTEMPTS);
+                        + attemptNumber + " of " + ATTEMPTS);
             } catch (IOException | JSONException ex) {
                 if (Thread.currentThread().isInterrupted()) {
                     return null;
