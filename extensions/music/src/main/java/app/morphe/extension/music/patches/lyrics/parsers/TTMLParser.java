@@ -312,6 +312,11 @@ public final class TTMLParser {
             boolean inBody = false;
             String divSongPart = null;
             Deque<String> divPartStack = new ArrayDeque<>();
+            // tts:color inherits: tt -> body -> div -> p -> span.
+            int ttColor = 0;
+            int bodyColor = 0;
+            int divColor = 0;
+            Deque<Integer> divColorStack = new ArrayDeque<>();
 
             int event = p.getEventType();
             while (event != XmlPullParser.END_DOCUMENT) {
@@ -322,15 +327,23 @@ public final class TTMLParser {
                         noTiming = "none".equalsIgnoreCase(
                                 getLyricAttr(p, "timing", "itunes:timing"));
                         frameRate = parseFrameRate(getAttr(p, null, "frameRate", "frameRate"));
+                        ttColor = readColor(p);
                     } else if ("head".equals(local)) {
                         inHead = true;
                     } else if ("body".equals(local)) {
                         inBody = true;
+                        final int ownBodyColor = readColor(p);
+                        bodyColor = ownBodyColor != 0 ? ownBodyColor : ttColor;
                     } else if ("div".equals(local) && inBody && !inHead) {
                         divPartStack.push(divSongPart != null ? divSongPart : "");
+                        divColorStack.push(divColor);
                         String part = readSongPart(p);
                         if (part != null) {
                             divSongPart = part;
+                        }
+                        final int ownDivColor = readColor(p);
+                        if (ownDivColor != 0) {
+                            divColor = ownDivColor;
                         }
                     } else if ("p".equals(local) && inBody && !inHead) {
                         final String lineId = getLyricAttr(p, "key", "itunes:key");
@@ -342,8 +355,15 @@ public final class TTMLParser {
                         final String pDurRaw = noTiming ? null : getAttr(p, null, "dur", "dur");
                         final long pBegin = noTiming ? 0 : parseTime(pBeginRaw, frameRate);
                         final long pEnd = noTiming ? 0 : resolveEndTime(pBegin, pEndRaw, pDurRaw, frameRate);
+                        // A background vocal written as its own paragraph, as coloured
+                        // TTML from other tools writes it, is a background line too.
+                        final boolean pIsBg = "x-bg".equals(
+                                getAttr(p, NS_TTM, "role", "ttm:role"));
+                        final int ownPColor = readColor(p);
+                        final int pColor = ownPColor != 0 ? ownPColor
+                                : (divColor != 0 ? divColor : bodyColor);
 
-                        final ParsedLine pl = processPElement(p, pBegin, pEnd, frameRate);
+                        final ParsedLine pl = processPElement(p, pBegin, pEnd, frameRate, pColor);
 
                         final boolean hasText = pl != null && !pl.text().trim().isEmpty();
                         if (pl != null && (hasText || !pl.bgLines().isEmpty())) {
@@ -362,7 +382,7 @@ public final class TTMLParser {
                             if (hasText) {
                                 final LyricsLine line = new LyricsLine(
                                         pl.begin(), pl.end(), pl.text(), pl.words(),
-                                        agentId, false, false, lineSongPart);
+                                        agentId, false, pIsBg, lineSongPart, pl.color());
                                 lines.add(line);
                             }
                             mainLineCount = lines.size();
@@ -372,7 +392,7 @@ public final class TTMLParser {
                                 final LyricsLine bgLine = new LyricsLine(
                                         bgSrc.startTimeMs(), bgSrc.endTimeMs(),
                                         bgSrc.text(), bgSrc.words(),
-                                        bgAgent, false, true, lineSongPart);
+                                        bgAgent, false, true, lineSongPart, bgSrc.color());
                                 lines.add(bgLine);
                             }
 
@@ -459,6 +479,7 @@ public final class TTMLParser {
                         case "div" -> {
                             String previous = divPartStack.isEmpty() ? "" : divPartStack.pop();
                             divSongPart = previous.isEmpty() ? null : previous;
+                            divColor = divColorStack.isEmpty() ? 0 : divColorStack.pop();
                         }
                     }
                 }
@@ -547,7 +568,7 @@ public final class TTMLParser {
             lines.set(i, new LyricsLine(
                     original.startTimeMs(), original.endTimeMs(), original.text(),
                     original.words(), agentId, isDuet, original.isBG(),
-                    original.songPart()));
+                    original.songPart(), original.color()));
         }
     }
 
@@ -834,7 +855,7 @@ public final class TTMLParser {
                             final Word prev = bgWords.get(bgWords.size() - 1);
                             bgWords.set(bgWords.size() - 1,
                                     new Word(prev.startMs(), prev.endMs(), prev.text(),
-                                            prev.romaji(), true, prev.ruby()));
+                                            prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                         if (!text.isEmpty()) {
                             bgWords.add(new Word(bgWordBegin, bgWordEnd, text, null,
@@ -853,7 +874,7 @@ public final class TTMLParser {
                             final Word prev = mainWords.get(mainWords.size() - 1);
                             mainWords.set(mainWords.size() - 1,
                                     new Word(prev.startMs(), prev.endMs(), prev.text(),
-                                            prev.romaji(), true, prev.ruby()));
+                                            prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                         if (!text.isEmpty()) {
                             mainWords.add(new Word(mainWordBegin, mainWordEnd, text, null,
@@ -880,7 +901,7 @@ public final class TTMLParser {
                         if (!prev.endsWithSpace()) {
                             bgWords.set(bgWords.size() - 1, new Word(
                                     prev.startMs(), prev.endMs(),
-                                    prev.text(), prev.romaji(), true, prev.ruby()));
+                                    prev.text(), prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                     }
                 } else if (!inBg) {
@@ -891,7 +912,7 @@ public final class TTMLParser {
                         if (!prev.endsWithSpace()) {
                             mainWords.set(mainWords.size() - 1, new Word(
                                     prev.startMs(), prev.endMs(),
-                                    prev.text(), prev.romaji(), true, prev.ruby()));
+                                    prev.text(), prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                     }
                 }
@@ -905,13 +926,13 @@ public final class TTMLParser {
             final Word first = mainWords.get(0);
             if (first.text().startsWith(" ")) {
                 mainWords.set(0, new Word(first.startMs(), first.endMs(),
-                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby()));
+                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby(), first.color()));
             }
             final int lastIdx = mainWords.size() - 1;
             final Word last = mainWords.get(lastIdx);
             if (last.text().endsWith(" ") || last.endsWithSpace()) {
                 mainWords.set(lastIdx, new Word(last.startMs(), last.endMs(),
-                        last.text().trim(), last.romaji(), false, last.ruby()));
+                        last.text().trim(), last.romaji(), false, last.ruby(), last.color()));
             }
         }
 
@@ -919,13 +940,13 @@ public final class TTMLParser {
             final Word first = bgWords.get(0);
             if (first.text().startsWith(" ")) {
                 bgWords.set(0, new Word(first.startMs(), first.endMs(),
-                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby()));
+                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby(), first.color()));
             }
             final int lastIdx = bgWords.size() - 1;
             final Word last = bgWords.get(lastIdx);
             if (last.text().endsWith(" ") || last.endsWithSpace()) {
                 bgWords.set(lastIdx, new Word(last.startMs(), last.endMs(),
-                        last.text().trim(), last.romaji(), false, last.ruby()));
+                        last.text().trim(), last.romaji(), false, last.ruby(), last.color()));
             }
         }
 
@@ -946,7 +967,7 @@ public final class TTMLParser {
             final Word last = words.get(words.size() - 1);
             if (!last.endsWithSpace()) {
                 words.set(words.size() - 1, new Word(last.startMs(), last.endMs(), last.text(),
-                        last.romaji(), true, last.ruby()));
+                        last.romaji(), true, last.ruby(), last.color()));
             }
         }
         if (Utils.isNotEmpty(text) && text.charAt(text.length() - 1) != ' ') {
@@ -955,7 +976,8 @@ public final class TTMLParser {
     }
 
     @SuppressWarnings({"DataFlowIssue", "StatementWithEmptyBody"})
-    private static ParsedLine processPElement(XmlPullParser p, long pBegin, long pEnd, int frameRate)
+    private static ParsedLine processPElement(XmlPullParser p, long pBegin, long pEnd, int frameRate,
+                                              int pColor)
             throws XmlPullParserException, IOException {
 
         final List<Word> words = new ArrayList<>();
@@ -992,6 +1014,14 @@ public final class TTMLParser {
         final StringBuilder wordBuf = new StringBuilder();
         long wordBegin = 0, wordEnd = 0;
         int wrapperDepth = 0;
+
+        // Effective tts:color per open span, so a wrapper's colour reaches the timed
+        // spans inside it and a span's own colour wins over its ancestors'.
+        final Deque<Integer> colorStack = new ArrayDeque<>();
+        int wordColor = 0;
+        int bgWordColor = 0;
+        int bgLineColor = 0;
+        int rubyColor = 0;
 
         boolean inRubyContainer = false;
         int rubyContainerInnerDepth = 0;
@@ -1057,10 +1087,15 @@ public final class TTMLParser {
                 final String beginAttr = getAttr(p, null, "begin", "begin");
                 final String endAttr = getAttr(p, null, "end", "end");
                 final String durAttr = getAttr(p, null, "dur", "dur");
+                final int ownColor = readColor(p);
+                final int effectiveColor = ownColor != 0 ? ownColor
+                        : (colorStack.isEmpty() ? pColor : colorStack.peek());
+                colorStack.push(effectiveColor);
 
                 // Ruby is settled first: an annotation sits inside the vocal it reads,
                 // so the background branch below would drop its base text.
                 if ("container".equals(ruby)) {
+                    rubyColor = effectiveColor;
                     inRubyContainer = true;
                     rubyContainerInnerDepth = 0;
                     rubyBaseInnerDepth = 0;
@@ -1082,6 +1117,9 @@ public final class TTMLParser {
                         }
                     }
                 } else if ("base".equals(ruby) && inRubyContainer) {
+                    if (ownColor != 0) {
+                        rubyColor = ownColor;
+                    }
                     inRubyBase = true;
                     rubyBaseInnerDepth = 0;
                     rubyBaseBuf.setLength(0);
@@ -1128,6 +1166,7 @@ public final class TTMLParser {
                         bgRomanBuf.setLength(0);
                     } else if (hasTiming(beginAttr, endAttr, durAttr)) {
                         inBgWord = true;
+                        bgWordColor = effectiveColor;
                         bgWordBuf.setLength(0);
                         bgWordBegin = parseTime(beginAttr, frameRate);
                         bgWordEnd = resolveEndTime(bgWordBegin, endAttr, durAttr, frameRate);
@@ -1135,6 +1174,7 @@ public final class TTMLParser {
                         bgWrapperDepth++;
                     }
                 } else if ("x-bg".equals(role)) {
+                    bgLineColor = effectiveColor;
                     inBg = true;
                     bgWords.clear();
                     bgFullText.setLength(0);
@@ -1152,6 +1192,7 @@ public final class TTMLParser {
                     romanLang = getAttr(p, NS_XML, "lang", "xml:lang");
                 } else if (hasTiming(beginAttr, endAttr, durAttr)) {
                     inWord = true;
+                    wordColor = effectiveColor;
                     wordBuf.setLength(0);
                     wordBegin = parseTime(beginAttr, frameRate);
                     wordEnd = resolveEndTime(wordBegin, endAttr, durAttr, frameRate);
@@ -1189,11 +1230,11 @@ public final class TTMLParser {
                             final Word prev = bgWords.get(bgWords.size() - 1);
                             bgWords.set(bgWords.size() - 1,
                                     new Word(prev.startMs(), prev.endMs(), prev.text(),
-                                            prev.romaji(), true, prev.ruby()));
+                                            prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                         if (!text.isEmpty()) {
                             bgWords.add(new Word(bgWordBegin, bgWordEnd, text, null,
-                                    endsWithSpace));
+                                    endsWithSpace, null, bgWordColor));
                         }
                     } else if (inRubyText && inRubyContainer) {
                         if (rubyTextInnerDepth > 0) {
@@ -1252,7 +1293,7 @@ public final class TTMLParser {
                                 }
 
                                 // The base is the sung text either way, only the line differs.
-                                final Word word = new Word(rBegin, rEnd, baseText, romaji, false, rubyText);
+                                final Word word = new Word(rBegin, rEnd, baseText, romaji, false, rubyText, rubyColor);
                                 if (inBg) {
                                     bgFullText.append(baseText);
                                     bgWords.add(word);
@@ -1266,7 +1307,7 @@ public final class TTMLParser {
                         bgWrapperDepth--;
                     } else if (inBg) {
                         flushBgLine(bgLines, bgWords, bgFullText, bgBeginMs, bgEndMs,
-                                pBegin, pEnd);
+                                pBegin, pEnd, bgLineColor);
                         bgWords.clear();
                         bgFullText.setLength(0);
                         inBg = false;
@@ -1297,14 +1338,17 @@ public final class TTMLParser {
                             final Word prev = words.get(words.size() - 1);
                             words.set(words.size() - 1,
                                     new Word(prev.startMs(), prev.endMs(), prev.text(),
-                                            prev.romaji(), true, prev.ruby()));
+                                            prev.romaji(), true, prev.ruby(), prev.color()));
                         }
                         if (!text.isEmpty()) {
                             words.add(new Word(wordBegin, wordEnd, text, null,
-                                    endsWithSpace));
+                                    endsWithSpace, null, wordColor));
                         }
                     } else if (wrapperDepth > 0) {
                         wrapperDepth--;
+                    }
+                    if (!colorStack.isEmpty()) {
+                        colorStack.pop();
                     }
                 }
                 depth--;
@@ -1338,7 +1382,7 @@ public final class TTMLParser {
                                 if (!prev.endsWithSpace()) {
                                     bgWords.set(bgWords.size() - 1, new Word(
                                             prev.startMs(), prev.endMs(),
-                                            prev.text(), prev.romaji(), true, prev.ruby()));
+                                            prev.text(), prev.romaji(), true, prev.ruby(), prev.color()));
                                 }
                             }
                         }
@@ -1363,7 +1407,7 @@ public final class TTMLParser {
                                 if (!prev.endsWithSpace()) {
                                     words.set(words.size() - 1, new Word(
                                             prev.startMs(), prev.endMs(),
-                                            prev.text(), prev.romaji(), true, prev.ruby()));
+                                            prev.text(), prev.romaji(), true, prev.ruby(), prev.color()));
                                 }
                             }
                         }
@@ -1378,7 +1422,7 @@ public final class TTMLParser {
 
         // A background vocal that is still open ends with its line.
         if (inBg) {
-            flushBgLine(bgLines, bgWords, bgFullText, bgBeginMs, bgEndMs, pBegin, pEnd);
+            flushBgLine(bgLines, bgWords, bgFullText, bgBeginMs, bgEndMs, pBegin, pEnd, bgLineColor);
             inBg = false;
         }
 
@@ -1418,19 +1462,19 @@ public final class TTMLParser {
             final Word first = words.get(0);
             if (first.text().startsWith(" ")) {
                 words.set(0, new Word(first.startMs(), first.endMs(),
-                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby()));
+                        first.text().substring(1).trim(), first.romaji(), first.endsWithSpace(), first.ruby(), first.color()));
             }
             final int lastIdx = words.size() - 1;
             final Word last = words.get(lastIdx);
             if (last.text().endsWith(" ") || last.endsWithSpace()) {
                 words.set(lastIdx, new Word(last.startMs(), last.endMs(),
-                        last.text().trim(), last.romaji(), false, last.ruby()));
+                        last.text().trim(), last.romaji(), false, last.ruby(), last.color()));
             }
         }
 
         if (inBg) {
             // Defensive: only reachable if an x-bg span was never closed.
-            flushBgLine(bgLines, bgWords, bgFullText, bgBeginMs, bgEndMs, pBegin, pEnd);
+            flushBgLine(bgLines, bgWords, bgFullText, bgBeginMs, bgEndMs, pBegin, pEnd, bgLineColor);
         }
         for (LyricsLine bg : bgLines) {
             if (bg.endTimeMs() > effectiveEnd && effectiveEnd > 0) {
@@ -1439,7 +1483,7 @@ public final class TTMLParser {
         }
 
         return new ParsedLine(effectiveBegin, effectiveEnd, lineText, words, bgLines,
-                bgAgentId,
+                bgAgentId, pColor,
                 inlineTrans.isEmpty() ? null : inlineTrans,
                 inlineRoma.isEmpty() ? null : inlineRoma,
                 bgInlineTrans.isEmpty() ? null : bgInlineTrans,
@@ -1453,7 +1497,8 @@ public final class TTMLParser {
             long bgBeginMs,
             long bgEndMs,
             long pBegin,
-            long pEnd) {
+            long pEnd,
+            int bgColor) {
         if (bgWords.isEmpty() && Utils.isEmpty(bgFullText)) {
             return;
         }
@@ -1464,7 +1509,8 @@ public final class TTMLParser {
             if (!cleanBgText.isEmpty()) {
                 final long bgStart = bgBeginMs > 0 ? bgBeginMs : (bgWords.isEmpty() ? pBegin : bgWords.get(0).startMs());
                 final long bgEnd = bgEndMs > 0 ? bgEndMs : (bgWords.isEmpty() ? pEnd : bgWords.get(bgWords.size() - 1).endMs());
-                bgLines.add(new LyricsLine(bgStart, bgEnd, cleanBgText, new ArrayList<>(bgWords)));
+                bgLines.add(new LyricsLine(bgStart, bgEnd, cleanBgText, new ArrayList<>(bgWords),
+                        null, false, true, null, bgColor));
             }
         }
         bgWords.clear();
@@ -1478,7 +1524,7 @@ public final class TTMLParser {
                 first.text().replaceAll("^[(（]+", ""));
         if (!strippedFirst.equals(first.text())) {
             bgWords.set(0, new Word(first.startMs(), first.endMs(),
-                    strippedFirst, first.romaji(), first.endsWithSpace(), first.ruby()));
+                    strippedFirst, first.romaji(), first.endsWithSpace(), first.ruby(), first.color()));
         }
         final int lastIdx = bgWords.size() - 1;
         final Word last = bgWords.get(lastIdx);
@@ -1486,7 +1532,7 @@ public final class TTMLParser {
                 last.text().replaceAll("[)）]+$", ""));
         if (!strippedLast.equals(last.text())) {
             bgWords.set(lastIdx, new Word(last.startMs(), last.endMs(),
-                    strippedLast, last.romaji(), false, last.ruby()));
+                    strippedLast, last.romaji(), false, last.ruby(), last.color()));
         }
     }
 
@@ -1562,7 +1608,7 @@ public final class TTMLParser {
                 final String piece = sidecar.get(i).text().trim();
                 if (!piece.isEmpty()) {
                     words.set(i, new Word(main.startMs(), main.endMs(), main.text(),
-                            piece, main.endsWithSpace(), main.ruby()));
+                            piece, main.endsWithSpace(), main.ruby(), main.color()));
                 }
             }
             return;
@@ -1622,12 +1668,12 @@ public final class TTMLParser {
 
             if (multiLastIdx >= 0 && Utils.isNotEmpty(multiRoma)) {
                 words.set(i, new Word(main.startMs(), main.endMs(), main.text(),
-                        multiRoma.toString(), main.endsWithSpace(), main.ruby()));
+                        multiRoma.toString(), main.endsWithSpace(), main.ruby(), main.color()));
                 romanSearchStart = multiLastIdx + 1;
             } else if (bestIdx >= 0 && maxIou >= MIN_IOU) {
                 final RomajiSyllable sub = sidecar.get(bestIdx);
                 words.set(i, new Word(main.startMs(), main.endMs(), main.text(),
-                        sub.text().trim(), main.endsWithSpace(), main.ruby()));
+                        sub.text().trim(), main.endsWithSpace(), main.ruby(), main.color()));
                 romanSearchStart = bestIdx + 1;
             }
         }
@@ -2009,6 +2055,11 @@ public final class TTMLParser {
         }
     }
 
+    /** The element's own {@code tts:color} as ARGB, or 0 when it has none that reads. */
+    private static int readColor(XmlPullParser p) {
+        return TTMLColor.parse(getAttr(p, NS_TTS, "color", "tts:color"));
+    }
+
     @Nullable
     private static String readSongPart(XmlPullParser p) {
         String part = getLyricAttr(p, "songPart", "itunes:songPart");
@@ -2089,7 +2140,7 @@ public final class TTMLParser {
             List<Word> newWords = new ArrayList<>(shiftedWords.size());
             for (Word w : shiftedWords) {
                 newWords.add(new Word(w.startMs() + offsetMs, w.endMs() + offsetMs,
-                        w.text(), w.romaji(), w.endsWithSpace(), w.ruby()));
+                        w.text(), w.romaji(), w.endsWithSpace(), w.ruby(), w.color()));
             }
             shiftedWords = newWords;
         }
@@ -2098,7 +2149,7 @@ public final class TTMLParser {
         long newEnd = line.endTimeMs() != LyricsLine.NO_TIME
                 ? line.endTimeMs() + offsetMs : LyricsLine.NO_TIME;
         return new LyricsLine(newStart, newEnd, line.text(), shiftedWords,
-                line.agentId(), line.isDuet(), line.isBG(), line.songPart());
+                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color());
     }
 
     private static List<LyricsLine> shiftLines(@Nullable List<LyricsLine> lines, int offsetMs) {
@@ -2176,7 +2227,7 @@ public final class TTMLParser {
 
     private record ParsedLine(long begin, long end, String text, List<Word> words,
                               List<LyricsLine> bgLines,
-                              @Nullable String bgAgentId,
+                              @Nullable String bgAgentId, int color,
                               @Nullable Map<String, String> inlineTranslations,
                               @Nullable Map<String, String> inlineRomanizations,
                               @Nullable Map<String, String> bgInlineTranslations,

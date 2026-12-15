@@ -158,7 +158,8 @@ public final class LyricsViewSupport {
             }
             out.add(group == span.wordGroup() ? span : new WordTiming(
                     span.start(), span.end(), span.startMs(), span.endMs(),
-                    span.romaji(), span.hasTrailingSpace(), span.ruby(), span.averaged(), group));
+                    span.romaji(), span.hasTrailingSpace(), span.ruby(), span.averaged(), group,
+                    span.color()));
         }
         return out;
     }
@@ -218,7 +219,8 @@ public final class LyricsViewSupport {
                     prev.romaji() != null ? prev.romaji() : wt.romaji(),
                     prev.hasTrailingSpace() || wt.hasTrailingSpace(),
                     prev.ruby() != null ? prev.ruby() : wt.ruby(),
-                    prev.averaged() || wt.averaged(), group));
+                    prev.averaged() || wt.averaged(), group,
+                    prev.color() != 0 ? prev.color() : wt.color()));
         }
         return out;
     }
@@ -245,7 +247,8 @@ public final class LyricsViewSupport {
         for (WordTiming span : readingSpans) {
             shifted.add(new WordTiming(
                     span.start() + shift, span.end() + shift, span.startMs(), span.endMs(),
-                    null, span.hasTrailingSpace(), null, span.averaged(), span.wordGroup()));
+                    null, span.hasTrailingSpace(), null, span.averaged(), span.wordGroup(),
+                    span.color()));
         }
         return shifted;
     }

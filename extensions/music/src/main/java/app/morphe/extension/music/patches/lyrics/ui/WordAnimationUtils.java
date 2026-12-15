@@ -82,7 +82,21 @@ public final class WordAnimationUtils {
 
     public record WordTimestamp(String text, double startTime, double endTime,
                                 boolean hasTrailingSpace, boolean isBackground,
-                                @Nullable String romanized, @Nullable String ruby, int wordGroup) {
+                                @Nullable String romanized, @Nullable String ruby, int wordGroup,
+                                int color) {
+        public WordTimestamp(
+                String text,
+                double startTime,
+                double endTime,
+                boolean hasTrailingSpace,
+                boolean isBackground,
+                @Nullable String romanized,
+                @Nullable String ruby,
+                int wordGroup) {
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby,
+                    wordGroup, 0);
+        }
+
         public WordTimestamp(
                 String text,
                 double startTime,
@@ -90,7 +104,7 @@ public final class WordAnimationUtils {
                 boolean hasTrailingSpace,
                 boolean isBackground,
                 @Nullable String romanized) {
-            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, null, -1);
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, null, -1, 0);
         }
 
         public WordTimestamp(
@@ -101,7 +115,7 @@ public final class WordAnimationUtils {
                 boolean isBackground,
                 @Nullable String romanized,
                 @Nullable String ruby) {
-            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby, -1);
+            this(text, startTime, endTime, hasTrailingSpace, isBackground, romanized, ruby, -1, 0);
         }
 
         public long startTimeMs() {
@@ -117,7 +131,7 @@ public final class WordAnimationUtils {
                 double newStartTime,
                 double newEndTime,
                 boolean newHasTrailingSpace) {
-            return new WordTimestamp(newText, newStartTime, newEndTime, newHasTrailingSpace, isBackground, romanized, ruby, wordGroup);
+            return new WordTimestamp(newText, newStartTime, newEndTime, newHasTrailingSpace, isBackground, romanized, ruby, wordGroup, color);
         }
 
         public static List<WordTimestamp> fromSpanTimings(
@@ -143,7 +157,7 @@ public final class WordAnimationUtils {
                 double eSec = (wt.endMs() != LyricsLine.NO_TIME) ? (wt.endMs() / 1000.0) : sSec;
                 String rom = (wt.romaji() != null && !wt.romaji().trim().isEmpty()) ? wt.romaji().trim() : null;
                 String ruby = (wt.ruby() != null && !wt.ruby().trim().isEmpty()) ? wt.ruby().trim() : null;
-                list.add(new WordTimestamp(rawText, sSec, eSec, hasSpaceAfter, isBg, rom, ruby, wt.wordGroup()));
+                list.add(new WordTimestamp(rawText, sSec, eSec, hasSpaceAfter, isBg, rom, ruby, wt.wordGroup(), wt.color()));
                 fallbackStart = eSec;
             }
             return list;
@@ -562,16 +576,19 @@ public final class WordAnimationUtils {
     }
 
     public static final class TintFilterCache {
-        private int color = 0;
-        @Nullable
-        private ColorFilter filter = null;
+        // Coloured lyrics tint neighbouring clusters differently, so keep a small
+        // bounded set rather than recreating a filter per cluster per frame.
+        private static final int MAX_ENTRIES = 64;
+        private final Map<Integer, ColorFilter> filters = new HashMap<>();
 
         public ColorFilter get(int target) {
-            ColorFilter cached = filter;
-            if (cached != null && target == color) return cached;
+            ColorFilter cached = filters.get(target);
+            if (cached != null) return cached;
+            if (filters.size() >= MAX_ENTRIES) {
+                filters.clear();
+            }
             ColorFilter created = new PorterDuffColorFilter(target, PorterDuff.Mode.SRC_IN);
-            filter = created;
-            color = target;
+            filters.put(target, created);
             return created;
         }
     }
@@ -716,7 +733,9 @@ public final class WordAnimationUtils {
                     && !startsWithWhitespace(words.get(end + 1).text)
                     && words.get(end).isBackground == words.get(end + 1).isBackground
                     // Never merge across word ids: -1 would collapse unspaced scripts like Thai into one word.
-                    && words.get(end).wordGroup() == words.get(end + 1).wordGroup()) {
+                    && words.get(end).wordGroup() == words.get(end + 1).wordGroup()
+                    // A merged syllable can only carry one colour.
+                    && words.get(end).color() == words.get(end + 1).color()) {
                 end++;
             }
             if (end > start) {
@@ -783,7 +802,7 @@ public final class WordAnimationUtils {
                 }
                 out.add(new WordTimestamp(sb.toString(), wFirst.startTime, maxEnd,
                         wLast.hasTrailingSpace, wFirst.isBackground, wFirst.romanized,
-                        wFirst.ruby, group));
+                        wFirst.ruby, group, wFirst.color));
             }
         }
         return out;

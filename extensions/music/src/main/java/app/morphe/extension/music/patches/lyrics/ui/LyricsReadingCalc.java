@@ -435,7 +435,8 @@ final class LyricsReadingCalc {
                 anyRuby = true;
             }
             out.add(new WordTiming(wt.start(), wt.end(), wt.startMs(), wt.endMs(),
-                    r.isEmpty() ? null : r, trailSpace, drawnRuby, wt.averaged(), wt.wordGroup()));
+                    r.isEmpty() ? null : r, trailSpace, drawnRuby, wt.averaged(), wt.wordGroup(),
+                    wt.color()));
         }
 
         return (anyRoman || anyRuby) ? out : null;
@@ -895,7 +896,7 @@ final class LyricsReadingCalc {
             closed.add(end > span.endMs()
                     ? new WordTiming(span.start(), span.end(), span.startMs(), end,
                     span.romaji(), span.hasTrailingSpace(), span.ruby(), span.averaged(),
-                    span.wordGroup())
+                    span.wordGroup(), span.color())
                     : span);
         }
         return closed;
@@ -1147,7 +1148,7 @@ final class LyricsReadingCalc {
                 continue;
             }
             words.add(new Word(timing.startMs(), timing.endMs(), text.substring(start, end),
-                    timing.romaji(), timing.hasTrailingSpace(), timing.ruby()));
+                    timing.romaji(), timing.hasTrailingSpace(), timing.ruby(), timing.color()));
         }
         return words;
     }

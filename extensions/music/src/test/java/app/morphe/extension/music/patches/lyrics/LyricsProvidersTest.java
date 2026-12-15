@@ -135,6 +135,21 @@ public class LyricsProvidersTest {
     }
 
     @Test
+    public void isProviderEnabledLrcHub2Default() {
+        assertTrue(LyricsProviders.isProviderEnabled("LRCHub2"));
+    }
+
+    @Test
+    public void providerMissingFromStoredOrderJoinsEnabledAtEnd() {
+        // A stored list saved before LRCHub2 existed never names it; it must
+        // still be reachable, while a named "-Apple" stays off.
+        List<LyricsProvider> result = LyricsProviders.providersInOrder("QQ,-Apple");
+        assertEquals("QQ", result.get(0).name());
+        assertTrue(result.stream().anyMatch(p -> p.name().equals("LRCHub2")));
+        assertTrue(result.stream().noneMatch(p -> p.name().equals("Apple")));
+    }
+
+    @Test
     public void allProvidersDisabledReturnsEmpty() {
         StringBuilder order = new StringBuilder();
         for (String id : LyricsProviders.PROVIDER_ORDER) {

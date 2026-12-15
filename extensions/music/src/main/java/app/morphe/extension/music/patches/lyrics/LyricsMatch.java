@@ -125,6 +125,9 @@ public final class LyricsMatch {
         String provider = lyrics.providerName();
         return (provider != null && provider.startsWith(Lyrics.CAPTIONS_PROVIDER))
                 || "Unison".equals(provider)
+                // LRCHub2 lyrics shifted by a linked video's offset are already on
+                // that video's clock; the qualifier is set by LrcHub2Provider.
+                || (provider != null && provider.startsWith("LRCHub2 (video)"))
                 || "SimpMusic".equals(provider)
                 || (provider != null && provider.startsWith("YouTube Music"));
     }

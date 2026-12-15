@@ -88,7 +88,7 @@ public final class LyricsSpanBuilder {
             if (end > start) {
                 mapped.add(new WordTiming(start, end, word.startMs(), word.endMs(),
                         word.romaji(), word.hasTrailingSpace(), word.ruby(),
-                        word.averaged(), word.wordGroup()));
+                        word.averaged(), word.wordGroup(), word.color()));
             }
         }
         return mapped;
@@ -258,13 +258,21 @@ public final class LyricsSpanBuilder {
             final int smallEnd = mainAndSmall.smallEnd();
             // The small run is the side that is not the main one, and the readings when it landed there.
             final boolean smallIsRoma = mainAndSmall.smallIsRoma();
+            final boolean mainIsOriginal = !mainAndSmall.mainIsRoma() && !smallIsRoma;
             if (smallStart >= 0) {
                 // Without this the small run keeps the main size and color, so the two lines
                 // are told apart only by where they sit.
-                applySpans(dual, Collections.emptyList(), 0, smallStart - 1,
+                applySpans(dual,
+                        mainIsOriginal && timings != null ? timings : Collections.emptyList(),
+                        0, smallStart - 1,
                         smallIsRoma ? -1 : smallStart, smallIsRoma ? -1 : smallEnd,
                         smallIsRoma ? smallStart : -1, smallIsRoma ? smallEnd : -1,
-                        isRightAligned, centered, false, baseColorOverride);
+                        isRightAligned, centered, false, baseColorOverride,
+                        mainIsOriginal ? line.color() : 0);
+            } else if (mainIsOriginal && line.hasColor()) {
+                applySpans(dual, timings != null ? timings : Collections.emptyList(),
+                        0, dual.length(), -1, -1, -1, -1,
+                        isRightAligned, centered, false, baseColorOverride, line.color());
             } else {
                 boolean isRtl = isRtlText(dual);
                 dual.setSpan(new AlignmentSpan.Standard(
@@ -345,9 +353,9 @@ public final class LyricsSpanBuilder {
                 && !LyricsReadingCalc.isEntirelyAveraged(activeTimings));
         SpannableString text = new SpannableString(builder.toString());
         ForegroundColorSpan unsungSpan = applySpans(text,
-                activeTimings,
+                activeTimings != null ? activeTimings : Collections.emptyList(),
                 originalStart, originalEnd, romaStart, romaEnd, transStart, transEnd,
-                isRightAligned, centered, hasActiveWordTimings, baseColorOverride);
+                isRightAligned, centered, hasActiveWordTimings, baseColorOverride, line.color());
         final int splitOffset = (!swap && romaStart >= 0 && transStart > romaStart) ? transStart : -1;
         attachUniformSpacing(text, spacing, splitOffset);
         if (rubyStart >= 0 && rubyEnd > rubyStart) {
@@ -462,7 +470,7 @@ public final class LyricsSpanBuilder {
         for (WordTiming span : spans) {
             shifted.add(new WordTiming(span.start() + by, span.end() + by,
                     span.startMs(), span.endMs(), span.romaji(), span.hasTrailingSpace(),
-                    span.ruby(), span.averaged(), span.wordGroup()));
+                    span.ruby(), span.averaged(), span.wordGroup(), span.color()));
         }
         return shifted;
     }
@@ -499,7 +507,7 @@ public final class LyricsSpanBuilder {
                                                   int originalStart, int originalEnd,
                                                   int romaStart, int romaEnd, int transStart, int transEnd,
                                                   boolean isRightAligned, boolean centered, boolean applyKaraoke,
-                                                  int baseColorOverride) {
+                                                  int baseColorOverride, int lineColor) {
         final int lineRgb = (baseColorOverride != 0 ? baseColorOverride : LyricsColors.lineTextColor()) | 0xFF000000;
         ForegroundColorSpan unsungSpan = null;
         if (romaStart >= 0 && romaEnd > romaStart) {
@@ -518,13 +526,65 @@ public final class LyricsSpanBuilder {
         // The karaoke sweep lights words one by one, but a line that carries no word timings from
         // its source has nothing real to sweep through. Synthesised timings still fill the word
         // spans for snap alignment and romanization, but they must not drive the highlight.
-        if (Settings.LYRICS_WORD_SYNC.get() && !timings.isEmpty() && applyKaraoke) {
-            int unsung = baseColorOverride != 0
-                    ? lineRgb
-                    : (LyricsColors.unsungWordColor() | 0xFF000000);
-            unsungSpan = new ForegroundColorSpan(unsung);
-            text.setSpan(unsungSpan, originalStart, originalEnd,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        final boolean karaoke = Settings.LYRICS_WORD_SYNC.get() && !timings.isEmpty() && applyKaraoke;
+        final int unsung = baseColorOverride != 0
+                ? lineRgb
+                : (LyricsColors.unsungWordColor() | 0xFF000000);
+        boolean hasWordColor = false;
+        for (WordTiming timing : timings) {
+            if (timing.color() != 0) {
+                hasWordColor = true;
+                break;
+            }
+        }
+        if (lineColor == 0 && !hasWordColor) {
+            if (karaoke) {
+                unsungSpan = new ForegroundColorSpan(unsung);
+                text.setSpan(unsungSpan, originalStart, originalEnd,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        } else if (originalStart >= 0 && originalEnd > originalStart) {
+            // tts:color spans carry the sung colour; the base layer's alpha dims them
+            // until the sweep overlay (which keeps span colours) reveals them. Gaps
+            // between coloured words keep the usual unsung span so they still dim.
+            if (!hasWordColor) {
+                text.setSpan(new ForegroundColorSpan(lineColor), originalStart, originalEnd,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                List<WordTiming> colored = new ArrayList<>();
+                for (WordTiming timing : timings) {
+                    if (timing.color() != 0) {
+                        colored.add(timing);
+                    }
+                }
+                colored.sort((a, b) -> Integer.compare(a.start(), b.start()));
+                int cursor = originalStart;
+                for (WordTiming timing : colored) {
+                    final int start = Math.max(cursor,
+                            Math.min(originalEnd, originalStart + timing.start()));
+                    final int end = Math.max(start,
+                            Math.min(originalEnd, originalStart + timing.end()));
+                    if (karaoke && start > cursor) {
+                        ForegroundColorSpan gap = new ForegroundColorSpan(unsung);
+                        text.setSpan(gap, cursor, start, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        if (unsungSpan == null) {
+                            unsungSpan = gap;
+                        }
+                    }
+                    if (end > start) {
+                        text.setSpan(new ForegroundColorSpan(timing.color()), start, end,
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        cursor = end;
+                    }
+                }
+                if (karaoke && cursor < originalEnd) {
+                    ForegroundColorSpan gap = new ForegroundColorSpan(unsung);
+                    text.setSpan(gap, cursor, originalEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    if (unsungSpan == null) {
+                        unsungSpan = gap;
+                    }
+                }
+            }
         }
 
         if (originalStart >= 0 && originalEnd > originalStart) {

@@ -293,6 +293,13 @@ public final class WordSweepAnimator {
     public int[] clusterSylGroupPos;
     public float[] clusterBaseImpact;
 
+    private int[] clusterColors = new int[0];
+    private boolean hasColors;
+    // Frame state the per-cluster colour derivation mirrors from draw().
+    private boolean frameKaraoke;
+    private boolean frameActiveLine;
+    private boolean frameHoldBackgroundLit;
+    private boolean frameFinishing;
     private float[] clusterScaleX;
     private float[] clusterGlowAlphas;
     private boolean[] clusterIsGlowing;
@@ -860,6 +867,18 @@ public final class WordSweepAnimator {
                 lineLefts, lineRights, lineStarts, lineWidths, fontSizePx);
 
         int n = clusters.size();
+        this.clusterColors = new int[n];
+        this.hasColors = false;
+        for (int i = 0; i < n; i++) {
+            VisualCluster vc = clusters.get(i);
+            int si = vc.syllableIndex() >= 0 ? vc.syllableIndex() : vc.shiftIndex();
+            if (si >= 0 && si < alignedSyllables.size()) {
+                clusterColors[i] = alignedSyllables.get(si).syllable().color();
+                if (clusterColors[i] != 0) {
+                    hasColors = true;
+                }
+            }
+        }
         this.clusterMotionOff = new boolean[n];
         for (int i = 0; i < n; i++) {
             VisualCluster vc = clusters.get(i);
@@ -1866,6 +1885,10 @@ public final class WordSweepAnimator {
                 ? WordAnimationUtils.lerpColor(baseUnlitColor, pastColor, finishAlpha)
                 : baseUnlitColor;
 
+        frameKaraoke = isKaraoke;
+        frameActiveLine = isActiveLine;
+        frameHoldBackgroundLit = holdBackgroundLit;
+        frameFinishing = isFinishing;
         boolean showWipe = isActiveLine || isFinishing || isDeactivatingFade || holdBackgroundLit;
         int lineColorValue = showWipe ? Color.TRANSPARENT : lineColor;
         float simpleFrac = (currentPosition > effectiveEndTimeMs) ? 0f : Math.max(0f, Math.min(1f, curSimpleState));
@@ -2068,6 +2091,58 @@ public final class WordSweepAnimator {
         return uy + (statics.baseY()[idx] - uy) * shiftProgress;
     }
 
+    private int clusterColor(int idx) {
+        return idx >= 0 && idx < clusterColors.length ? clusterColors[idx] : 0;
+    }
+
+    /** Sung colour for a cluster: its tts:color at the lit alpha, else the theme lit colour. */
+    private int clusterLitColor(int idx, int litColor) {
+        int color = clusterColor(idx);
+        return color == 0 ? litColor : LyricsColors.withAlpha(color, Color.alpha(litColor));
+    }
+
+    /** Resting/inactive colour: tts:color at the resting alpha, else the theme colour. */
+    private int clusterRestColor(int idx, int restColor) {
+        int color = clusterColor(idx);
+        return color == 0 ? restColor : LyricsColors.withAlpha(color, Color.alpha(restColor));
+    }
+
+    private int clusterPastColor(int idx, int pastColor, int litColor, int lineColor) {
+        int color = clusterColor(idx);
+        if (color == 0) {
+            return pastColor;
+        }
+        if (frameKaraoke && !frameActiveLine && !frameHoldBackgroundLit) {
+            return clusterUnlitBaseColor(idx, litColor);
+        }
+        int lit = clusterLitColor(idx, litColor);
+        if (curColorState <= 0f) {
+            return lit;
+        }
+        return WordAnimationUtils.lerpColor(lit, clusterRestColor(idx, lineColor), curColorState);
+    }
+
+    /** Unsung colour: black mixed to 46% brightness at the lit alpha, hue preserved. */
+    private int clusterUnlitBaseColor(int idx, int litColor) {
+        int color = clusterColor(idx);
+        return LyricsColors.withAlpha(
+                LyricsColors.darkenRgb(color, LyricsColors.COLORED_UNSUNG_BRIGHTNESS),
+                Color.alpha(litColor));
+    }
+
+    private int clusterUnlitColor(int idx, int unlitColor, int pastColor, int litColor,
+                                  int lineColor) {
+        if (clusterColor(idx) == 0) {
+            return unlitColor;
+        }
+        int base = clusterUnlitBaseColor(idx, litColor);
+        if (frameFinishing && finishAlpha > 0f) {
+            return WordAnimationUtils.lerpColor(base,
+                    clusterPastColor(idx, pastColor, litColor, lineColor), finishAlpha);
+        }
+        return base;
+    }
+
     private void drawShiftedInactiveClusters(
             Canvas canvas,
             int color,
@@ -2078,7 +2153,8 @@ public final class WordSweepAnimator {
             if (vc.subLayout() == null) continue;
             float topLeftX = restBaseX(idx, shiftProgress) + extraPaddingPx;
             float topLeftY = restBaseY(idx, shiftProgress) + extraPaddingPx;
-            WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY, color, null);
+            WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY,
+                    clusterRestColor(idx, color), null);
         }
     }
 
@@ -2091,6 +2167,9 @@ public final class WordSweepAnimator {
     }
 
     private boolean ensureStaticMainMask() {
+        if (hasColors) {
+            return false;
+        }
         if (staticMainMask != null) {
             return !staticMainMask.isRecycled();
         }
@@ -2237,7 +2316,8 @@ public final class WordSweepAnimator {
                 float topLeftX = restBaseX(idx, shiftProgress) + extraPaddingPx;
                 float topLeftY = restBaseY(idx, shiftProgress) + extraPaddingPx;
                 if (!showWipe) {
-                    WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY, lineColor, null);
+                    WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY,
+                            clusterRestColor(idx, lineColor), null);
                 } else {
                     WordAnimationUtils.drawWipeText(
                             canvas, vc, topLeftX, topLeftY,
@@ -2245,7 +2325,9 @@ public final class WordSweepAnimator {
                             statics.localStart()[idx], statics.localEnd()[idx],
                             wipeSylIdx, wipeLineIdx, curGX,
                             effLastOfLine, effSylProgress, gradientWidth,
-                            pastColor, unlitColor, litColor,
+                            clusterPastColor(idx, pastColor, litColor, lineColor),
+                            clusterUnlitColor(idx, unlitColor, pastColor, litColor, lineColor),
+                            clusterLitColor(idx, litColor),
                             clusterWordStartMs(vc.syllableIndex()),
                             clusterWordEndMs(vc.syllableIndex()), romaPosMs,
                             isSmoothMode(), karaokeFilterEnabled, wipeScratch);
@@ -2383,10 +2465,13 @@ public final class WordSweepAnimator {
         updateRubyLineElevY();
 
         if (anyGlow) {
-            ColorFilter glowFilter = (maskCache != null)
-                    ? maskCache.glowTint.get(pastColor | 0xFF000000) : null;
             for (int idx = 0; idx < n; idx++) {
                 if (clusterIsGlowing[idx]) {
+                    ColorFilter glowFilter = (maskCache != null)
+                            ? maskCache.glowTint.get(
+                                    clusterPastColor(idx, pastColor, litColor, lineColor)
+                                            | 0xFF000000)
+                            : null;
                     float glowAlpha = clusterGlowAlphas[idx];
                     if (glowAlpha <= 0f) continue;
                     float scale = clusterScaleX[idx];
@@ -2443,14 +2528,17 @@ public final class WordSweepAnimator {
                     canvas.translate(topLeftX, topLeftY);
                     canvas.scale(cdScale, cdScale, statics.pivotX()[idx], statics.pivotY()[idx]);
                     if (!showWipe) {
-                        WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), 0f, 0f, inactiveColor, null);
+                        WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), 0f, 0f,
+                                clusterRestColor(idx, inactiveColor), null);
                     } else {
                         WordAnimationUtils.drawWipeText(
                                 canvas, vc, 0f, 0f, isRtlLine, lgs, lw,
                                 statics.localStart()[idx], statics.localEnd()[idx],
                                 wipeSylIdx, wipeLineIdx, curGX,
                                 effLastOfLine, effSylProgress, gradientWidth,
-                                pastColor, unlitColor, litColor,
+                                clusterPastColor(idx, pastColor, litColor, lineColor),
+                                clusterUnlitColor(idx, unlitColor, pastColor, litColor, lineColor),
+                                clusterLitColor(idx, litColor),
                                 clusterWordStartMs(vc.syllableIndex()),
                                 clusterWordEndMs(vc.syllableIndex()), currentPosition,
                                 isSmoothMode(), karaokeFilterEnabled, wipeScratch);
@@ -2458,14 +2546,17 @@ public final class WordSweepAnimator {
                     canvas.restore();
                 } else {
                     if (!showWipe) {
-                        WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY, inactiveColor, null);
+                        WordAnimationUtils.drawLayoutWithPaint(canvas, vc.subLayout(), topLeftX, topLeftY,
+                                clusterRestColor(idx, inactiveColor), null);
                     } else {
                         WordAnimationUtils.drawWipeText(
                                 canvas, vc, topLeftX, topLeftY, isRtlLine, lgs, lw,
                                 statics.localStart()[idx], statics.localEnd()[idx],
                                 wipeSylIdx, wipeLineIdx, curGX,
                                 effLastOfLine, effSylProgress, gradientWidth,
-                                pastColor, unlitColor, litColor,
+                                clusterPastColor(idx, pastColor, litColor, lineColor),
+                                clusterUnlitColor(idx, unlitColor, pastColor, litColor, lineColor),
+                                clusterLitColor(idx, litColor),
                                 clusterWordStartMs(vc.syllableIndex()),
                                 clusterWordEndMs(vc.syllableIndex()), currentPosition,
                                 isSmoothMode(), karaokeFilterEnabled, wipeScratch);
@@ -2479,7 +2570,10 @@ public final class WordSweepAnimator {
                     canvas.scale(cdScale, cdScale, statics.pivotX()[idx], statics.pivotY()[idx]);
                 }
                 if (!showWipe && inactiveFilter != null) {
-                    maskCache.drawMaskTinted(canvas, mask, maskScale, inactiveFilter, 1f, false);
+                    ColorFilter filter = hasColors
+                            ? maskCache.inactiveTint.get(clusterRestColor(idx, inactiveColor))
+                            : inactiveFilter;
+                    maskCache.drawMaskTinted(canvas, mask, maskScale, filter, 1f, false);
                 } else {
                     WordAnimationUtils.computeWipe(
                             vc, isRtlLine, lgs, lw,
@@ -2490,11 +2584,21 @@ public final class WordSweepAnimator {
                             clusterWordEndMs(vc.syllableIndex()), currentPosition,
                             karaokeFilterEnabled, wipeScratch);
                     if (wipeScratch.mode == WordAnimationUtils.WIPE_PAST) {
-                        maskCache.drawMaskTinted(canvas, mask, maskScale, pastFilter, 1f, false);
+                        ColorFilter filter = hasColors
+                                ? maskCache.pastTint.get(
+                                        clusterPastColor(idx, pastColor, litColor, lineColor))
+                                : pastFilter;
+                        maskCache.drawMaskTinted(canvas, mask, maskScale, filter, 1f, false);
                     } else if (wipeScratch.mode == WordAnimationUtils.WIPE_UNLIT) {
-                        maskCache.drawMaskTinted(canvas, mask, maskScale, unlitFilter, 1f, false);
+                        ColorFilter filter = hasColors
+                                ? maskCache.unlitTint.get(clusterUnlitColor(
+                                        idx, unlitColor, pastColor, litColor, lineColor))
+                                : unlitFilter;
+                        maskCache.drawMaskTinted(canvas, mask, maskScale, filter, 1f, false);
                     } else {
-                        maskCache.drawMaskBand(canvas, mask, maskScale, wipeScratch, litColor, unlitColor);
+                        maskCache.drawMaskBand(canvas, mask, maskScale, wipeScratch,
+                                clusterLitColor(idx, litColor),
+                                clusterUnlitColor(idx, unlitColor, pastColor, litColor, lineColor));
                     }
                 }
                 canvas.restore();

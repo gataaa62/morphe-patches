@@ -19,7 +19,7 @@ import androidx.annotation.Nullable;
 
 final class OffsetRulerView extends View {
 
-    private static final int RANGE_MS = 30000;
+    private static final int RANGE_MS = 180000;
 
     private final Paint valuePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

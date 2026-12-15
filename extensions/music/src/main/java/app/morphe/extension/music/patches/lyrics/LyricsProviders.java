@@ -11,7 +11,9 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import app.morphe.extension.music.patches.lyrics.requests.AMLLProvider;
 import app.morphe.extension.music.patches.lyrics.requests.AppleMusicProvider;
@@ -22,6 +24,7 @@ import app.morphe.extension.music.patches.lyrics.requests.GeniusProvider;
 import app.morphe.extension.music.patches.lyrics.requests.KuGouProvider;
 import app.morphe.extension.music.patches.lyrics.requests.KuwoProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LRCLIBProvider;
+import app.morphe.extension.music.patches.lyrics.requests.LrcHub2Provider;
 import app.morphe.extension.music.patches.lyrics.requests.LRCRedProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LunaBeatProvider;
 import app.morphe.extension.music.patches.lyrics.requests.LunaProvider;
@@ -43,7 +46,7 @@ public final class LyricsProviders {
 
     static final List<String> PROVIDER_ORDER = Arrays.asList(
             "Apple", "LyricsPlus", "LrcRed", "bLyrics", "Lyricify", "Unison",
-            "PetitLyrics", "AMLL", "QQ", "SimpMusic", "KuGou", "Musixmatch",
+            "LRCHub2", "PetitLyrics", "AMLL", "QQ", "SimpMusic", "KuGou", "Musixmatch",
             "YTMusic", "LRCLIB", "NetEase", "Luna", "Kuwo", "LunaBeat",
             "Captions", "Spotify", "Deezer", "SpicyLyrics", "Genius");
 
@@ -83,6 +86,7 @@ public final class LyricsProviders {
         if (order == null || !order.contains(",")) {
             order = Settings.DEFAULT_LYRICS_ORDER;
         }
+        Set<String> seen = new HashSet<>(PROVIDER_ORDER.size());
         for (String raw : order.split(",")) {
             String token = raw.trim();
             if (token.isEmpty()) {
@@ -93,21 +97,21 @@ public final class LyricsProviders {
                 enabled = false;
                 token = token.substring(1).trim();
             }
-            if (!PROVIDER_ORDER.contains(token)) {
-                continue;
-            }
-            boolean seen = false;
-            for (String existing : result) {
-                if (existing.equals(token)) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (seen) {
+            if (!PROVIDER_ORDER.contains(token) || !seen.add(token)) {
                 continue;
             }
             if (enabled) {
                 result.add(token);
+            }
+        }
+        // A provider the stored list never named was added after it was saved.
+        // Like ProcessingProviders.parseOrder, which the settings list is built
+        // from, it joins enabled at the end rather than staying unreachable
+        // until the user happens to open and re-save that list. A provider the
+        // list names with a leading "-" is seen above and stays off.
+        for (String id : PROVIDER_ORDER) {
+            if (!seen.contains(id)) {
+                result.add(id);
             }
         }
         return result;
@@ -139,6 +143,7 @@ public final class LyricsProviders {
             case "Deezer" -> new DeezerProvider();
             case "Genius" -> new GeniusProvider();
             case "LrcRed" -> new LRCRedProvider();
+            case "LRCHub2" -> new LrcHub2Provider();
             default -> null;
         };
     }

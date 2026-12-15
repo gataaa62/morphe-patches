@@ -444,7 +444,8 @@ public final class TTMLGenerator {
         final LyricsLine line = lines.get(index);
         sb.append("<p itunes:key=\"L").append(key).append('"')
                 .append(timing(line.startTimeMs(), line.endTimeMs()))
-                .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append("\">");
+                .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append('"')
+                .append(colorAttr(line.color())).append('>');
 
         // The words of a word-synced reading carry the text of the line too.
         final List<Word> readingWords = wordsWithRomaji(index);
@@ -482,7 +483,8 @@ public final class TTMLGenerator {
     private void buildBgSpan(int index) {
         final LyricsLine line = lines.get(index);
         sb.append("<span ttm:role=\"x-bg\"").append(timing(line.startTimeMs(), line.endTimeMs()))
-                .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append("\">");
+                .append(" ttm:agent=\"").append(escapeAttr(agentOf(line))).append('"')
+                .append(colorAttr(line.color())).append('>');
 
         appendWordsOrText(line.words(), line.text());
         buildInlineTranslations(index, true);
@@ -513,10 +515,11 @@ public final class TTMLGenerator {
         final String ruby = word.ruby() != null ? convertHan(word.ruby().trim()) : "";
 
         if (ruby.isEmpty()) {
-            sb.append("<span").append(timing).append('>')
+            sb.append("<span").append(timing).append(colorAttr(word.color())).append('>')
                     .append(escapeText(text)).append("</span>");
         } else {
-            sb.append("<span tts:ruby=\"container\"").append(timing).append('>')
+            sb.append("<span tts:ruby=\"container\"").append(timing)
+                    .append(colorAttr(word.color())).append('>')
                     .append("<span tts:ruby=\"base\">").append(escapeText(text)).append("</span>")
                     .append("<span tts:ruby=\"textContainer\"><span tts:ruby=\"text\">")
                     .append(escapeText(ruby)).append("</span></span></span>");
@@ -580,6 +583,11 @@ public final class TTMLGenerator {
             sb.append('<').append(tag).append('>').append(escapeText(text))
                     .append("</").append(tag).append('>');
         }
+    }
+
+    /** The {@code tts:color} attribute for a colour, or nothing when there is none. */
+    private static String colorAttr(int color) {
+        return color != 0 ? " tts:color=\"" + TTMLColor.format(color) + "\"" : "";
     }
 
     /** The timing attributes of an element. Unsynced lyrics have none to give. */

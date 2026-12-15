@@ -28,10 +28,13 @@ import app.morphe.extension.music.patches.lyrics.romanizers.ScriptDetector;
  * @param isDuet      Right-aligned duet line, from agent alternation or number parity.
  * @param isBG        Background vocal line.
  * @param songPart    Song section label (e.g. "Verse", "Chorus"), or {@code null}.
+ * @param color       ARGB colour from TTML {@code tts:color} on the line (or an ancestor),
+ *                    or 0 when the line has no colour of its own. Words may still carry
+ *                    their own colours, which win over this one.
  */
 public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words,
                          @Nullable String agentId, boolean isDuet, boolean isBG,
-                         @Nullable String songPart) {
+                         @Nullable String songPart, int color) {
 
     public static final long NO_TIME = -1;
 
@@ -74,7 +77,7 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
                         // CJK words are written without spaces, so only other words can assume one.
                         sp = i < words.size() - 1 && !ScriptDetector.containsCjk(w.text());
                     }
-                    updated.add(new Word(w.startMs(), w.endMs(), w.text(), w.romaji(), sp, w.ruby()));
+                    updated.add(new Word(w.startMs(), w.endMs(), w.text(), w.romaji(), sp, w.ruby(), w.color()));
                 }
                 words = updated;
             }
@@ -82,21 +85,27 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
         words = Collections.unmodifiableList(words);
     }
 
+    public LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words,
+                      @Nullable String agentId, boolean isDuet, boolean isBG,
+                      @Nullable String songPart) {
+        this(startTimeMs, endTimeMs, text, words, agentId, isDuet, isBG, songPart, 0);
+    }
+
     public LyricsLine(long startTimeMs, String text, List<Word> words,
                       @Nullable String agentId, boolean isDuet, boolean isBG) {
-        this(startTimeMs, NO_TIME, text, words, agentId, isDuet, isBG, null);
+        this(startTimeMs, NO_TIME, text, words, agentId, isDuet, isBG, null, 0);
     }
 
     public LyricsLine(long startTimeMs, String text, List<Word> words) {
-        this(startTimeMs, NO_TIME, text, words, null, false, false, null);
+        this(startTimeMs, NO_TIME, text, words, null, false, false, null, 0);
     }
 
     public LyricsLine(long startTimeMs, long endTimeMs, String text, List<Word> words) {
-        this(startTimeMs, endTimeMs, text, words, null, false, false, null);
+        this(startTimeMs, endTimeMs, text, words, null, false, false, null, 0);
     }
 
     public LyricsLine(long startTimeMs, String text) {
-        this(startTimeMs, NO_TIME, text, List.of(), null, false, false, null);
+        this(startTimeMs, NO_TIME, text, List.of(), null, false, false, null, 0);
     }
 
     public static boolean isCenteredAgentId(@Nullable String agentId) {
@@ -120,6 +129,19 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
 
     public boolean hasWords() {
         return !words.isEmpty();
+    }
+
+    /** Whether the line or any of its words carries a {@code tts:color} of its own. */
+    public boolean hasColor() {
+        if (color != 0) {
+            return true;
+        }
+        for (Word word : words) {
+            if (word.color() != 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@return the later of the line's end and its last word's end, or NO_TIME without either} */
@@ -176,6 +198,6 @@ public record LyricsLine(long startTimeMs, long endTimeMs, String text, List<Wor
     public String toString() {
         return "LyricsLine{" + startTimeMs + "-" + endTimeMs + ", '" + text + "', words=" + words.size()
                 + ", agent=" + agentId + ", duet=" + isDuet + ", bg=" + isBG
-                + ", songPart=" + songPart + "}";
+                + ", songPart=" + songPart + ", color=" + color + "}";
     }
 }

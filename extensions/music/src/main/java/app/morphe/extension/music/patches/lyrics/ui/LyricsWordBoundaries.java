@@ -32,10 +32,15 @@ final class LyricsWordBoundaries {
      * <p>Nothing here comes from the source, so every word is marked averaged.
      */
     static List<WordTiming> synthesizeLineWords(String text, long startMs, long endMs) {
-        return synthesizeLineWords(text, startMs, endMs, true);
+        return synthesizeLineWords(text, startMs, endMs, true, 0);
     }
 
     static List<WordTiming> synthesizeLineWords(String text, long startMs, long endMs, boolean averaged) {
+        return synthesizeLineWords(text, startMs, endMs, averaged, 0);
+    }
+
+    static List<WordTiming> synthesizeLineWords(String text, long startMs, long endMs,
+                                                boolean averaged, int color) {
         int[] bounds = wordBoundaries(text);
         List<WordTiming> timings = new ArrayList<>();
         // A run and the character after it share a boundary, and the gaps between words are
@@ -60,7 +65,7 @@ final class LyricsWordBoundaries {
             final boolean trailSpace = bounds[i + 1] < text.length()
                     && Character.isWhitespace(text.charAt(bounds[i + 1]));
             timings.add(new WordTiming(bounds[i], bounds[i + 1], wordStart,
-                    Math.max(wordEnd, wordStart + 1), null, trailSpace, averaged));
+                    Math.max(wordEnd, wordStart + 1), null, trailSpace, null, averaged, -1, color));
             seen++;
         }
         return timings;
@@ -191,6 +196,10 @@ final class LyricsWordBoundaries {
     }
 
     static List<WordTiming> synthesizeLineChars(String text, long startMs, long endMs) {
+        return synthesizeLineChars(text, startMs, endMs, 0);
+    }
+
+    static List<WordTiming> synthesizeLineChars(String text, long startMs, long endMs, int color) {
         int[] boundaries = clusterBoundaries(text);
         final int clusterCount = boundaries.length - 1;
         if (clusterCount < 1 || endMs <= startMs) {
@@ -202,7 +211,7 @@ final class LyricsWordBoundaries {
             final long clusterEnd = i + 1 == clusterCount
                     ? endMs
                     : startMs + (endMs - startMs) * (i + 1) / clusterCount;
-            timings.add(new WordTiming(boundaries[i], boundaries[i + 1], clusterStart, clusterEnd, null, false, false));
+            timings.add(new WordTiming(boundaries[i], boundaries[i + 1], clusterStart, clusterEnd, null, false, null, false, -1, color));
         }
         return timings;
     }

@@ -1043,7 +1043,7 @@ public final class JapaneseMoraSplitter {
         return new LyricsLine(
                 origLine.startTimeMs(), origLine.endTimeMs(), finalText,
                 Collections.emptyList(), origLine.agentId(), origLine.isDuet(),
-                origLine.isBG(), origLine.songPart());
+                origLine.isBG(), origLine.songPart(), origLine.color());
     }
 
     private static final class AtomicSlots {

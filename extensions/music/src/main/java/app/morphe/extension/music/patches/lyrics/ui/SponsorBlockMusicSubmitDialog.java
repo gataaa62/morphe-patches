@@ -372,7 +372,7 @@ final class SponsorBlockMusicSubmitDialog {
      * resets the offset to zero.
      */
     private static final class OffsetSliderView extends View {
-        private static final int RANGE_MS = 30000;
+        private static final int RANGE_MS = 180000;
         private static final int STEP_MS = 10;
         private static final float DRAG_DIVISOR = 10f;
         private static final long LONG_PRESS_MS = 1000;

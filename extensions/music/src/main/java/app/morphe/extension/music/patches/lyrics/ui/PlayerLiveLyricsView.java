@@ -232,6 +232,9 @@ public final class PlayerLiveLyricsView extends View
     private Integer[] visualOrder = new Integer[0];
     private long[] wordStartMs = new long[0];
     private long[] wordEndMs = new long[0];
+    private int[] wordColors = new int[0];
+    private boolean hasWordColors;
+    private int activeLineColor;
 
     // Normal word elevation tracks (matches WordSweepAnimator.ElevTracks).
     private boolean[] wordElevTriggered = new boolean[0];
@@ -289,6 +292,20 @@ public final class PlayerLiveLyricsView extends View
 
     private static int tintRgb(int rgb, int alpha) {
         return (alpha << 24) | (rgb & 0x00FFFFFF);
+    }
+
+    private int wordSungColor(int idx, int sungColor) {
+        int color = idx >= 0 && idx < wordColors.length ? wordColors[idx] : 0;
+        return color == 0 ? sungColor
+                : LyricsColors.withAlpha(color, SUNG_BASE_ALPHA);
+    }
+
+    private int wordUnsungColor(int idx, int unsungColor) {
+        int color = idx >= 0 && idx < wordColors.length ? wordColors[idx] : 0;
+        return color == 0 ? unsungColor
+                : LyricsColors.withAlpha(
+                        LyricsColors.darkenRgb(color, LyricsColors.COLORED_UNSUNG_BRIGHTNESS),
+                        SUNG_BASE_ALPHA);
     }
 
     private int activeViewportWidth() {
@@ -451,6 +468,9 @@ public final class PlayerLiveLyricsView extends View
     }
 
     private int activeForegroundRgb(int lineIndex) {
+        if (activeLineColor != 0) {
+            return activeLineColor & 0x00FFFFFF;
+        }
         if (duetPlan == null) {
             duetPlan = LyricsDuetColors.activePlanFor(currentLyrics);
         }
@@ -707,6 +727,8 @@ public final class PlayerLiveLyricsView extends View
         totalTextWidth = 0f;
         wordCount = 0;
         hasWordSweep = false;
+        hasWordColors = false;
+        activeLineColor = 0;
         activeLineStartMs = 0L;
         activeLineEndMs = 0L;
         pendingInitialScroll = false;
@@ -1319,6 +1341,8 @@ public final class PlayerLiveLyricsView extends View
         totalTextWidth = 0f;
         wordCount = 0;
         hasWordSweep = false;
+        hasWordColors = false;
+        activeLineColor = 0;
         pendingInitialScroll = false;
         scrollX = 0f;
     }
@@ -1380,12 +1404,11 @@ public final class PlayerLiveLyricsView extends View
 
         final Lyrics lyrics = currentLyrics;
         if (lyrics == null || lineIndex < 0 || lineIndex >= lyrics.lines().size()) {
+            activeLineColor = 0;
             setActiveForegroundRgb(defaultForegroundRgb);
             resetPreparedLine();
             return;
         }
-        setActiveForegroundRgb(activeForegroundRgb(lineIndex));
-
         final List<LyricsLine> lines = lyrics.lines();
         final LyricsLine line = lines.get(lineIndex);
         activeLineStartMs = Math.max(0L, line.startTimeMs());
@@ -1397,6 +1420,9 @@ public final class PlayerLiveLyricsView extends View
         if (candidate == null && plan.fallback() != null) {
             candidate = resolveDerivedCandidate(lines, line, lineIndex, plan.fallback(), wantWordSync);
         }
+
+        activeLineColor = candidate == null ? line.color() : 0;
+        setActiveForegroundRgb(activeForegroundRgb(lineIndex));
 
         final String baseRaw;
         final List<WordTiming> timings;
@@ -1443,6 +1469,7 @@ public final class PlayerLiveLyricsView extends View
         if (timings.isEmpty()) {
             wordCount = 0;
             hasWordSweep = false;
+            hasWordColors = false;
             return;
         }
 
@@ -1455,7 +1482,7 @@ public final class PlayerLiveLyricsView extends View
             if (endOff > startOff) {
                 mappedTimings.add(new WordTiming(
                         startOff, endOff, w.startMs(), w.endMs(), w.romaji(),
-                        w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup()));
+                        w.hasTrailingSpace(), w.ruby(), w.averaged(), w.wordGroup(), w.color()));
             }
         }
         final List<WordTiming> resolvedTimings = PlayerLiveLyricsSupport.fillUncoveredTextSpans(
@@ -1463,11 +1490,13 @@ public final class PlayerLiveLyricsView extends View
         if (resolvedTimings.isEmpty()) {
             wordCount = 0;
             hasWordSweep = false;
+            hasWordColors = false;
             return;
         }
 
         wordCount = resolvedTimings.size();
         ensureWordCapacity(wordCount);
+        hasWordColors = false;
 
         for (int i = 0; i < wordCount; i++) {
             final WordTiming w = resolvedTimings.get(i);
@@ -1482,6 +1511,10 @@ public final class PlayerLiveLyricsView extends View
             visualOrder[i] = i;
             wordStartMs[i] = w.startMs();
             wordEndMs[i] = w.endMs();
+            wordColors[i] = w.color();
+            if (w.color() != 0) {
+                hasWordColors = true;
+            }
 
             wordElevTriggered[i] = false;
             wordElevFrom[i] = 0f;
@@ -1495,7 +1528,7 @@ public final class PlayerLiveLyricsView extends View
         }
         Arrays.sort(visualOrder, 0, wordCount, (a, b) -> Float.compare(wordVisualL[a], wordVisualL[b]));
 
-        if (lineMotionOff) {
+        if (lineMotionOff && !hasWordColors) {
             maskCache = new ClusterMaskCache(1, maskPadPx);
             maskCache.obtain(0, textLayout);
         } else {
@@ -1558,6 +1591,7 @@ public final class PlayerLiveLyricsView extends View
         visualOrder = new Integer[count];
         wordStartMs = new long[count];
         wordEndMs = new long[count];
+        wordColors = new int[count];
         wordElevTriggered = new boolean[count];
         wordElevFrom = new float[count];
         wordElevTarget = new float[count];
@@ -1779,7 +1813,7 @@ public final class PlayerLiveLyricsView extends View
             if (!lineMotionOff && anyGlow) {
                 drawMaskedHeavyGlow(canvas, cache, layout.getHeight());
             }
-            if (lineMotionOff) {
+            if (lineMotionOff && !hasWordColors) {
                 drawMaskedWholeLine(canvas, cache, layout, highlightMode, positionMs, sweepX,
                         sungColor, unsungColor);
             } else {
@@ -1853,10 +1887,11 @@ public final class PlayerLiveLyricsView extends View
     }
 
     private void drawMaskedHeavyGlow(Canvas canvas, ClusterMaskCache cache, int layoutHeight) {
-        ColorFilter glowFilter = cache.glowTint.get(tintColor(255));
         final float pivotY = layoutHeight * 0.5f;
         for (int k = 0; k < wordCount; k++) {
             final int idx = visualOrder[k];
+            ColorFilter glowFilter = cache.glowTint.get(
+                    wordSungColor(idx, tintColor(255)) | 0xFF000000);
             final float glow = drawGlowAlpha[idx];
             if (glow <= 0.005f || wordLayouts[idx] == null) {
                 continue;
@@ -1938,8 +1973,6 @@ public final class PlayerLiveLyricsView extends View
     private void drawMaskedWords(Canvas canvas, ClusterMaskCache cache, int layoutHeight,
                                  WordHighlightMode mode, long positionMs, float sweepX,
                                  int sungColor, int unsungColor) {
-        ColorFilter pastFilter = cache.pastTint.get(sungColor);
-        ColorFilter unlitFilter = cache.unlitTint.get(unsungColor);
         final float halfEdge = sweepSoftEdgePx * 0.5f;
         final float pivotY = layoutHeight * 0.5f;
         final boolean notStartedYet = mode == WordHighlightMode.SMOOTH
@@ -1965,6 +1998,10 @@ public final class PlayerLiveLyricsView extends View
                             mode, wordStartMs[idx], wordEndMs[idx], positionMs,
                             sweepX, wL, wR, halfEdge);
 
+            final int wordSung = wordSungColor(idx, sungColor);
+            final int wordUnsung = wordUnsungColor(idx, unsungColor);
+            ColorFilter pastFilter = cache.pastTint.get(wordSung);
+            ColorFilter unlitFilter = cache.unlitTint.get(wordUnsung);
             canvas.save();
             applyWordTransform(canvas, idx, pivotY);
             if (state == WordPaintState.UNLIT) {
@@ -1975,7 +2012,7 @@ public final class PlayerLiveLyricsView extends View
                 final float localSweep = sweepX - wL;
                 wipeScratch.bandStart = localSweep - halfEdge;
                 wipeScratch.bandEnd = localSweep + halfEdge;
-                cache.drawMaskBand(canvas, mask, scale, wipeScratch, sungColor, unsungColor);
+                cache.drawMaskBand(canvas, mask, scale, wipeScratch, wordSung, wordUnsung);
             } else {
                 final float localSweep = sweepX - wL;
                 cache.drawCrispSplit(canvas, mask, scale, localSweep, false,

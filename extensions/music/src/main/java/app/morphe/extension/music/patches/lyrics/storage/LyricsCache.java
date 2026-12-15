@@ -594,7 +594,7 @@ public final class LyricsCache {
             if (origWords.isEmpty()) {
                 restored.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), lineText,
                         Collections.emptyList(), orig.agentId(), orig.isDuet(), orig.isBG(),
-                        orig.songPart()));
+                        orig.songPart(), orig.color()));
                 continue;
             }
             if (tab < 0) {
@@ -610,10 +610,10 @@ public final class LyricsCache {
             for (int w = 0; w < origWords.size(); w++) {
                 Word ow = origWords.get(w);
                 words.add(new Word(ow.startMs(), ow.endMs(), ow.text(),
-                        wordRomajis[w], ow.endsWithSpace(), ow.ruby()));
+                        wordRomajis[w], ow.endsWithSpace(), ow.ruby(), ow.color()));
             }
             restored.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), lineText, words,
-                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart()));
+                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color()));
         }
         return restored;
     }

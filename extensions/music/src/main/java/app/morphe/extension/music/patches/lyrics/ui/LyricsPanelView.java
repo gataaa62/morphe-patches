@@ -996,7 +996,7 @@ public final class LyricsPanelView extends FrameLayout
                         if (offsetState.isOffsetAdjusting()) {
                             float dx = e2.getX() - offsetState.offsetSwipeStartX();
                             int deltaMs = Math.round(-dx / getResources().getDisplayMetrics().density) * 10;
-                            int newMs = Math.max(-30000, Math.min(30000,
+                            int newMs = Math.max(-180000, Math.min(180000,
                                     offsetState.offsetSwipeStartMs() + deltaMs));
                             LyricsManager.getInstance().setTemporaryOffsetMs(newMs);
                             offsetRulerView.setOffsetMs(newMs);

@@ -94,4 +94,28 @@ final class LyricsColors {
     static void invalidate() {
         colorCacheValid = false;
     }
+
+    /** Brightness kept by an unsung coloured word: black mixed in, hue preserved. */
+    static final float COLORED_UNSUNG_BRIGHTNESS = 0.46f;
+
+    /** {@code color} with its RGB scaled toward black; alpha is left alone. */
+    static int darkenRgb(int color, float brightness) {
+        final float b = Math.max(0f, Math.min(1f, brightness));
+        return Color.argb(Color.alpha(color),
+                Math.round(Color.red(color) * b),
+                Math.round(Color.green(color) * b),
+                Math.round(Color.blue(color) * b));
+    }
+
+    /** {@code color} at {@code alpha} (0..255), multiplying the colour's own alpha. */
+    static int withAlpha(int color, int alpha) {
+        final int a = Math.max(0, Math.min(255,
+                Math.round(Color.alpha(color) * Math.max(0, Math.min(255, alpha)) / 255f)));
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    /** {@code color} with alpha scaled by {@code factor} (0..1). */
+    static int scaleAlpha(int color, float factor) {
+        return withAlpha(color, Math.round(255f * Math.max(0f, Math.min(1f, factor))));
+    }
 }

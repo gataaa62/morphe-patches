@@ -253,12 +253,12 @@ public final class RubyGenerator {
 
     private static LyricsLine withWords(LyricsLine line, List<Word> words) {
         return new LyricsLine(line.startTimeMs(), line.endTimeMs(), line.text(), words,
-                line.agentId(), line.isDuet(), line.isBG(), line.songPart());
+                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color());
     }
 
     private static Word withRuby(Word word, @Nullable String ruby) {
         return new Word(word.startMs(), word.endMs(), word.text(), word.romaji(),
-                word.endsWithSpace(), ruby);
+                word.endsWithSpace(), ruby, word.color());
     }
 
     /** Puts the source's ruby in the chosen script, or drops it when that provider is off. */
@@ -440,7 +440,7 @@ public final class RubyGenerator {
                 long wordEnd = startMs + duration * seenChars / totalLen;
                 boolean endsWithSpace = (j == totalLen) && word.endsWithSpace();
                 result.add(new Word(cursorMs, wordEnd, text.substring(i, j),
-                        null, endsWithSpace, null));
+                        null, endsWithSpace, null, word.color()));
                 cursorMs = wordEnd;
                 i = j;
             }
@@ -475,18 +475,18 @@ public final class RubyGenerator {
     private static List<Word> segmentedWords(LyricsLine line, @Nullable WordReadingTable table) {
         if (!line.hasWords()) {
             final long lineStart = Math.max(0L, line.startTimeMs());
-            return segmentText(line.text(), lineStart, lineStart, table);
+            return segmentText(line.text(), lineStart, lineStart, table, line.color());
         }
 
         List<Word> expanded = new ArrayList<>(line.words().size());
         for (Word word : line.words()) {
             if (!hasRuby(word) && needsSplit(word.text(), table)) {
-                List<Word> parts = segmentText(word.text(), word.startMs(), word.endMs(), table);
+                List<Word> parts = segmentText(word.text(), word.startMs(), word.endMs(), table, word.color());
                 if (parts.size() > 1) {
                     distributeWordRomajiToParts(word, parts, table);
                     Word last = parts.get(parts.size() - 1);
                     parts.set(parts.size() - 1, new Word(last.startMs(), last.endMs(),
-                            last.text(), last.romaji(), word.endsWithSpace(), last.ruby()));
+                            last.text(), last.romaji(), word.endsWithSpace(), last.ruby(), last.color()));
                     expanded.addAll(parts);
                     continue;
                 }
@@ -547,7 +547,7 @@ public final class RubyGenerator {
             }
             if (rom != null && !rom.isEmpty()) {
                 Word w = parts.get(p);
-                parts.set(p, new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby()));
+                parts.set(p, new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby(), w.color()));
             }
         }
     }
@@ -596,7 +596,7 @@ public final class RubyGenerator {
      * anything else, each timed by its share of the characters.
      */
     private static List<Word> segmentText(String text, long startMs, long endMs,
-                                          @Nullable WordReadingTable table) {
+                                          @Nullable WordReadingTable table, int color) {
         List<String> tokens = new ArrayList<>();
         List<Boolean> trailingSpaces = new ArrayList<>();
 
@@ -655,7 +655,7 @@ public final class RubyGenerator {
         for (int idx = 0; idx < tokens.size(); idx++) {
             seenChars += tokens.get(idx).length();
             long wordEnd = startMs + duration * seenChars / totalChars;
-            words.add(new Word(cursorMs, wordEnd, tokens.get(idx), null, trailingSpaces.get(idx), null));
+            words.add(new Word(cursorMs, wordEnd, tokens.get(idx), null, trailingSpaces.get(idx), null, color));
             cursorMs = wordEnd;
         }
         return words;

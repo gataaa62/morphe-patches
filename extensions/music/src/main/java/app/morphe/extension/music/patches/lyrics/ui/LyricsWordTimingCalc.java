@@ -50,7 +50,8 @@ final class LyricsWordTimingCalc {
             }
             if (rangeStart >= 0 && rangeEnd > rangeStart) {
                 List<WordTiming> synthesized =
-                        LyricsWordBoundaries.synthesizeLineChars(lineText, rangeStart, rangeEnd);
+                        LyricsWordBoundaries.synthesizeLineChars(lineText, rangeStart, rangeEnd,
+                                singleWord.color() != 0 ? singleWord.color() : line.color());
                 if (!synthesized.isEmpty()) {
                     return withWordGroups(lineText, synthesized);
                 }
@@ -73,16 +74,16 @@ final class LyricsWordTimingCalc {
                 if (lineStart >= 0 && lineEnd > lineStart) {
                     List<WordTiming> synthesized = songWordSynced
                             ? (!hasMultipleSpacedTokens(lineText)
-                               ? LyricsWordBoundaries.synthesizeLineChars(lineText, lineStart, lineEnd)
-                               : LyricsWordBoundaries.synthesizeLineWords(lineText, lineStart, lineEnd, false))
-                            : LyricsWordBoundaries.synthesizeLineWords(lineText, lineStart, lineEnd);
+                               ? LyricsWordBoundaries.synthesizeLineChars(lineText, lineStart, lineEnd, line.color())
+                               : LyricsWordBoundaries.synthesizeLineWords(lineText, lineStart, lineEnd, false, line.color()))
+                            : LyricsWordBoundaries.synthesizeLineWords(lineText, lineStart, lineEnd, true, line.color());
                     if (!synthesized.isEmpty()) {
                         return withWordGroups(lineText, synthesized);
                     }
                 } else if (splitWordlessLine && lineStart <= 0) {
                     // Plain text has no timing; a dummy range lets the per-syllable
                     // romaji align under each character.
-                    List<WordTiming> synthesized = LyricsWordBoundaries.synthesizeLineWords(lineText, 0, 1);
+                    List<WordTiming> synthesized = LyricsWordBoundaries.synthesizeLineWords(lineText, 0, 1, true, line.color());
                     if (!synthesized.isEmpty()) {
                         return withWordGroups(lineText, synthesized);
                     }
@@ -142,7 +143,7 @@ final class LyricsWordTimingCalc {
             grouped.add(new WordTiming(
                     timing.start(), timing.end(), timing.startMs(), timing.endMs(),
                     timing.romaji(), timing.hasTrailingSpace(), timing.ruby(), timing.averaged(),
-                    wordGroup));
+                    wordGroup, timing.color()));
         }
         return grouped;
     }
@@ -258,13 +259,15 @@ final class LyricsWordTimingCalc {
                     offset = appendMatchedWordTiming(
                             timings, text, textLength, offset, part, wordToken(part),
                             hasRealTimings ? curStartMs : LyricsLine.NO_TIME, partEndMs,
-                            partRom, !isLast || wordTrailingSpace, word.ruby(), averaged, wi);
+                            partRom, !isLast || wordTrailingSpace, word.ruby(), averaged, wi,
+                            word.color() != 0 ? word.color() : line.color());
                     curStartMs = partEndMs;
                 }
             } else {
                 offset = appendMatchedWordTiming(
                         timings, text, textLength, offset, trimmed, wordToken(trimmed),
-                        wStart, wEnd, rawRom, wordTrailingSpace, word.ruby(), averaged, wi);
+                        wStart, wEnd, rawRom, wordTrailingSpace, word.ruby(), averaged, wi,
+                        word.color() != 0 ? word.color() : line.color());
             }
         }
 
@@ -272,7 +275,8 @@ final class LyricsWordTimingCalc {
         if (hasRealTimings && offset < textLength && !timings.isEmpty()) {
             fillUntimedGap(timings, text, textLength, offset, textLength,
                     timings.get(timings.size() - 1).endMs(),
-                    Math.max(line.endTimeMs(), timings.get(timings.size() - 1).endMs() + 200L));
+                    Math.max(line.endTimeMs(), timings.get(timings.size() - 1).endMs() + 200L),
+                    timings.get(timings.size() - 1).color());
         }
 
         // Word timings from source are kept with their original durations without clamping
@@ -381,7 +385,7 @@ final class LyricsWordTimingCalc {
             @Nullable String ruby,
             boolean averaged) {
         return appendMatchedWordTiming(timings, text, textLength, offset, token, bareToken,
-                startMs, endMs, rom, wordTrailingSpace, ruby, averaged, -1);
+                startMs, endMs, rom, wordTrailingSpace, ruby, averaged, -1, 0);
     }
 
     static int appendMatchedWordTiming(
@@ -396,7 +400,7 @@ final class LyricsWordTimingCalc {
             @Nullable String rom,
             boolean wordTrailingSpace,
             @Nullable String ruby,
-            boolean averaged, int wordGroup) {
+            boolean averaged, int wordGroup, int color) {
         // The drawn line may hold the word's marks elsewhere, hence the bare word to fall back on.
         int start = usableHit(text, textLength, offset, token, wordTrailingSpace);
         String matched = token;
@@ -419,23 +423,23 @@ final class LyricsWordTimingCalc {
             final long gapStartMs = timings.isEmpty()
                     ? Math.max(0L, timedStart - 150L)
                     : timings.get(timings.size() - 1).endMs();
-            fillUntimedGap(timings, text, textLength, offset, start, gapStartMs, timedStart);
+            fillUntimedGap(timings, text, textLength, offset, start, gapStartMs, timedStart, color);
         }
         if (spanEnd <= start) {
             return offset;
         }
         if (hasTiming && start < wordStart) {
-            appendMarksTiming(timings, text, textLength, start, wordStart, timedStart, averaged);
+            appendMarksTiming(timings, text, textLength, start, wordStart, timedStart, averaged, color);
         }
         if (wordEnd > wordStart) {
             final boolean trailSpace = wordTrailingSpace
                     || (wordEnd < textLength && Character.isWhitespace(text.charAt(wordEnd)));
-            timings.add(new WordTiming(wordStart, wordEnd, timedStart, timedEnd, rom, trailSpace, ruby, averaged, wordGroup));
+            timings.add(new WordTiming(wordStart, wordEnd, timedStart, timedEnd, rom, trailSpace, ruby, averaged, wordGroup, color));
         } else if (hasTiming) {
-            appendMarksTiming(timings, text, textLength, wordStart, spanEnd, timedStart, averaged);
+            appendMarksTiming(timings, text, textLength, wordStart, spanEnd, timedStart, averaged, color);
         }
         if (hasTiming && wordEnd < spanEnd) {
-            appendMarksTiming(timings, text, textLength, wordEnd, spanEnd, timedEnd, averaged);
+            appendMarksTiming(timings, text, textLength, wordEnd, spanEnd, timedEnd, averaged, color);
         }
         return spanEnd;
     }
@@ -443,11 +447,16 @@ final class LyricsWordTimingCalc {
     /** A share of the word's own time would put a reading on syllable marks it never held. */
     static void appendMarksTiming(List<WordTiming> timings, String text, int textLength,
                                   int start, int end, long atMs, boolean averaged) {
+        appendMarksTiming(timings, text, textLength, start, end, atMs, averaged, 0);
+    }
+
+    static void appendMarksTiming(List<WordTiming> timings, String text, int textLength,
+                                  int start, int end, long atMs, boolean averaged, int color) {
         if (start >= end) {
             return;
         }
         final boolean trailSpace = end < textLength && Character.isWhitespace(text.charAt(end));
-        timings.add(new WordTiming(start, end, atMs, atMs + 1L, null, trailSpace, null, averaged));
+        timings.add(new WordTiming(start, end, atMs, atMs + 1L, null, trailSpace, null, averaged, -1, color));
     }
 
     static void fillUntimedGap(
@@ -458,6 +467,18 @@ final class LyricsWordTimingCalc {
             int gapEnd,
             long startMs,
             long endMs) {
+        fillUntimedGap(timings, text, textLength, gapStart, gapEnd, startMs, endMs, 0);
+    }
+
+    static void fillUntimedGap(
+            List<WordTiming> timings,
+            String text,
+            int textLength,
+            int gapStart,
+            int gapEnd,
+            long startMs,
+            long endMs,
+            int color) {
         String gap = text.substring(gapStart, gapEnd);
         if (gap.trim().isEmpty()) {
             if (!timings.isEmpty() && gap.indexOf(' ') >= 0) {
@@ -466,7 +487,7 @@ final class LyricsWordTimingCalc {
                 if (!prev.hasTrailingSpace()) {
                     timings.set(lastIdx, new WordTiming(
                             prev.start(), prev.end(), prev.startMs(), prev.endMs(), prev.romaji(),
-                            true, prev.ruby(), prev.averaged()));
+                            true, prev.ruby(), prev.averaged(), prev.wordGroup(), prev.color()));
                 }
             }
             return;
@@ -495,14 +516,15 @@ final class LyricsWordTimingCalc {
                 if (prev.end() == sp[0]) {
                     final boolean trail = sp[1] < textLength && Character.isWhitespace(text.charAt(sp[1]));
                     timings.set(lastIdx, new WordTiming(
-                            prev.start(), sp[1], prev.startMs(), prev.endMs(), prev.romaji(), trail, prev.ruby(), prev.averaged()));
+                            prev.start(), sp[1], prev.startMs(), prev.endMs(), prev.romaji(), trail, prev.ruby(), prev.averaged(), prev.wordGroup(), prev.color()));
                     continue;
                 }
             }
             final long wStart = safeStart + (dur * idx) / spans.size();
             final long wEnd = safeStart + (dur * (idx + 1)) / spans.size();
             final boolean trail = sp[1] < textLength && Character.isWhitespace(text.charAt(sp[1]));
-            timings.add(new WordTiming(sp[0], sp[1], wStart, Math.max(wEnd, wStart + 1L), null, trail, true));
+            timings.add(new WordTiming(sp[0], sp[1], wStart, Math.max(wEnd, wStart + 1L), null, trail, null, true, -1,
+                    color != 0 ? color : (timings.isEmpty() ? 0 : timings.get(timings.size() - 1).color())));
         }
     }
 }

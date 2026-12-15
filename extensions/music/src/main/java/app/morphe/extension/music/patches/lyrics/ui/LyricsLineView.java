@@ -23,8 +23,10 @@ import android.graphics.Shader;
 import android.icu.text.BreakIterator;
 import android.os.SystemClock;
 import android.text.Layout;
+import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.text.style.ForegroundColorSpan;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -2649,8 +2651,38 @@ final class LyricsLineView extends TextView {
                             ? cachedLineLeft[ln] : cachedLineRight[ln];
                 }
             }
+            boolean hasColoredTimings = false;
+            for (WordTiming timing : sweepTimings) {
+                if (timing.color() != 0) {
+                    hasColoredTimings = true;
+                    break;
+                }
+            }
+            boolean hasColoredSpans = false;
+            if (text instanceof Spanned spanned) {
+                for (ForegroundColorSpan span : spanned.getSpans(
+                        0, spanned.length(), ForegroundColorSpan.class)) {
+                    final int spanStart = spanned.getSpanStart(span);
+                    final int spanEnd = spanned.getSpanEnd(span);
+                    if (spanStart < origStart
+                            || (transStart >= 0 && spanStart < transEnd && spanEnd > transStart)
+                            || (romaStart >= 0 && spanStart < romaEnd && spanEnd > romaStart)) {
+                        continue;
+                    }
+                    final int spanColor = span.getForegroundColor();
+                    final int spanRgb = spanColor & 0x00FFFFFF;
+                    if (Color.alpha(spanColor) > 0
+                            && spanRgb != baseRgb
+                            && spanRgb != (unsungColor & 0x00FFFFFF)) {
+                        hasColoredSpans = true;
+                        break;
+                    }
+                }
+            }
+            final boolean coloredMain = hasColoredTimings || hasColoredSpans;
             ColorFilter prevFilter = tp.getColorFilter();
             Shader prevShader = tp.getShader();
+            final int prevPaintColor = tp.getColor();
             int appliedColor = -1;
             final boolean smoothSweep = Settings.isWordAnimSmooth();
             final float featherHalf = Math.max(Dim.dp(LyricsTuningConfig.get().gradient().featherDp()), getTextSize() * LyricsTuningConfig.get().gradient().featherEm());
@@ -2691,9 +2723,19 @@ final class LyricsLineView extends TextView {
                 final boolean isLnRtl = isRightToLeftLine(layout, ln);
                 final float lineL = cachedLineLeft[ln];
                 final float lineR = cachedLineRight[ln];
-                final boolean useFeather = smoothSweep && !allSung
+                final boolean coloredLine = coloredMain
+                        && !(secondaryLine[ln] && anyMainLine);
+                final boolean useFeather = !coloredLine && smoothSweep && !allSung
                         && (isLnRtl ? (edge > lineL + 0.5f && edge < lineR) : (edge > lineL && edge < lineR - 0.5f));
-                if (useFeather) {
+                if (coloredLine) {
+                    // A SRC_IN filter or feather shader would erase the per-word span
+                    // colours; draw the clipped layout as spanned instead. Unspanned
+                    // text takes the lyric colour, spans keep their tts:color.
+                    tp.setShader(null);
+                    tp.setColorFilter(null);
+                    tp.setColor(baseRgb | 0xFF000000);
+                    appliedColor = -1;
+                } else if (useFeather) {
                     tp.setColorFilter(null);
                     appliedColor = -1;
                     final float gStart = isLnRtl ? Math.min(lineR, edge + featherHalf) : Math.max(lineL, edge - featherHalf);
@@ -2742,7 +2784,15 @@ final class LyricsLineView extends TextView {
                     final float clipRight = Math.max(useFeather ? Math.min(litRight, edge + featherHalf) : edge, litLeft);
                     canvas.clipRect(litLeft, clipTop, clipRight, cachedLineBottom[ln]);
                 }
-                layout.draw(canvas);
+                if (coloredLine) {
+                    // Span colours replace the paint alpha, so the sung alpha rides a layer.
+                    canvas.saveLayerAlpha(lineL, clipTop, lineR, cachedLineBottom[ln],
+                            alpha255(sungMainAlphaFactor));
+                    layout.draw(canvas);
+                    canvas.restore();
+                } else {
+                    layout.draw(canvas);
+                }
                 canvas.restore();
             }
             canvas.restore();
@@ -2751,6 +2801,7 @@ final class LyricsLineView extends TextView {
             }
             tp.setShader(prevShader);
             tp.setColorFilter(prevFilter);
+            tp.setColor(prevPaintColor);
             if (firstSungLine >= 0 && !allSung && activeLine && LyricsManager.getInstance().isPlaying()) {
                 postInvalidateOnAnimation();
             }
@@ -3022,6 +3073,7 @@ final class LyricsLineView extends TextView {
                         || Double.compare(wa.endTime(), wb.endTime()) != 0
                         || wa.hasTrailingSpace() != wb.hasTrailingSpace()
                         || wa.isBackground() != wb.isBackground()
+                        || wa.color() != wb.color()
                         || !Objects.equals(wa.text(), wb.text())
                         || !Objects.equals(wa.romanized(), wb.romanized())
                         || !Objects.equals(wa.ruby(), wb.ruby())) {

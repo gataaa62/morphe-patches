@@ -98,10 +98,10 @@ public final class LyricsRomanizer {
                         }
                     }
                     synthesized.add(new LyricsLine(l.startTimeMs(), l.endTimeMs(), sb.toString().trim(),
-                            Collections.emptyList(), l.agentId(), l.isDuet(), l.isBG(), l.songPart()));
+                            Collections.emptyList(), l.agentId(), l.isDuet(), l.isBG(), l.songPart(), l.color()));
                 } else {
                     synthesized.add(new LyricsLine(l.startTimeMs(), l.endTimeMs(), "",
-                            Collections.emptyList(), l.agentId(), l.isDuet(), l.isBG(), l.songPart()));
+                            Collections.emptyList(), l.agentId(), l.isDuet(), l.isBG(), l.songPart(), l.color()));
                 }
             }
             // A word track that only covers a few particles is not a reading. Fall back to a
@@ -196,7 +196,7 @@ public final class LyricsRomanizer {
                 // only the line's own timing.
                 out.set(i, new LyricsLine(line.startTimeMs(), line.endTimeMs(), converted,
                         Collections.emptyList(), line.agentId(), line.isDuet(), line.isBG(),
-                        line.songPart()));
+                        line.songPart(), line.color()));
             }
         }
         return out != null ? out : lines;
@@ -486,7 +486,7 @@ public final class LyricsRomanizer {
                     && !result.get(i).text().trim().isEmpty()
                     ? result.get(i).text() : al.text();
             merged.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), wholeText,
-                    al.words(), orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart()));
+                    al.words(), orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color()));
         }
         return merged;
     }
@@ -761,7 +761,7 @@ public final class LyricsRomanizer {
 
             if (count == 0 || !line.hasWords()) {
                 resultLines.add(new LyricsLine(line.startTimeMs(), line.endTimeMs(),
-                        fullLineRom, Collections.emptyList(), line.agentId(), line.isDuet(), line.isBG(), line.songPart()));
+                        fullLineRom, Collections.emptyList(), line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color()));
                 continue;
             }
 
@@ -786,7 +786,7 @@ public final class LyricsRomanizer {
             for (int wIdx = 0; wIdx < count; wIdx++) {
                 Word w = origWords.get(wIdx);
                 String rom = (wIdx < alignedChunks.size() && alignedChunks.get(wIdx) != null) ? alignedChunks.get(wIdx) : "";
-                romanizedWords.add(new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby()));
+                romanizedWords.add(new Word(w.startMs(), w.endMs(), w.text(), rom, w.endsWithSpace(), w.ruby(), w.color()));
                 if (Utils.isNotEmpty(lineRomBuilder) && lineRomBuilder.charAt(lineRomBuilder.length() - 1) != ' ') {
                     lineRomBuilder.append(' ');
                 }
@@ -799,7 +799,7 @@ public final class LyricsRomanizer {
             String finalLineRom = !fullLineRom.isEmpty() ? fullLineRom : lineRomBuilder.toString().trim();
 
             resultLines.add(new LyricsLine(line.startTimeMs(), line.endTimeMs(),
-                    finalLineRom, romanizedWords, line.agentId(), line.isDuet(), line.isBG(), line.songPart()));
+                    finalLineRom, romanizedWords, line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color()));
         }
 
         return resultLines;
@@ -835,7 +835,7 @@ public final class LyricsRomanizer {
             }
 
             result.add(new LyricsLine(origLine.startTimeMs(), origLine.endTimeMs(),
-                    roma, Collections.emptyList(), origLine.agentId(), origLine.isDuet(), origLine.isBG(), origLine.songPart()));
+                    roma, Collections.emptyList(), origLine.agentId(), origLine.isDuet(), origLine.isBG(), origLine.songPart(), origLine.color()));
         }
         return result;
     }
@@ -1381,11 +1381,11 @@ public final class LyricsRomanizer {
                     allNonLatinCovered = false;
                     break;
                 }
-                rWords.add(new Word(ow.startMs(), ow.endMs(), ow.text(), chunk, ow.endsWithSpace(), ow.ruby()));
+                rWords.add(new Word(ow.startMs(), ow.endMs(), ow.text(), chunk, ow.endsWithSpace(), ow.ruby(), ow.color()));
             }
             out.add(new LyricsLine(orig.startTimeMs(), orig.endTimeMs(), fullRoma,
                     allNonLatinCovered ? rWords : Collections.emptyList(),
-                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart()));
+                    orig.agentId(), orig.isDuet(), orig.isBG(), orig.songPart(), orig.color()));
         }
         return out;
     }

@@ -281,7 +281,7 @@ public final class KuromojiRomanizer {
                 String direct = romanizeLine(trimmedWord, tokenizer);
                 if (!direct.isEmpty() && !direct.equalsIgnoreCase(trimmedWord)) {
                     out.add(new Word(word.startMs(), word.endMs(), wText, direct,
-                            word.endsWithSpace(), word.ruby()));
+                            word.endsWithSpace(), word.ruby(), word.color()));
                     anyChanged = true;
                 } else {
                     out.add(word);
@@ -308,7 +308,7 @@ public final class KuromojiRomanizer {
             } else {
                 out.add(new Word(word.startMs(), word.endMs(), wText,
                         trailingSpace ? built + " " : built,
-                        trailingSpace, word.ruby()));
+                        trailingSpace, word.ruby(), word.color()));
                 anyChanged = true;
             }
         }
@@ -427,10 +427,10 @@ public final class KuromojiRomanizer {
         // separating kanji stems from trailing okurigana so furigana sits cleanly over the kanji!
         if (!line.hasWords()) {
             long startMs = Math.max(0L, line.startTimeMs());
-            List<Word> built = buildRubyWordsFromTokens(tokens, startMs, startMs, false, style);
+            List<Word> built = buildRubyWordsFromTokens(tokens, startMs, startMs, false, style, line.color());
             return built.isEmpty() ? line : new LyricsLine(
                     line.startTimeMs(), line.endTimeMs(), lineText, built,
-                    line.agentId(), line.isDuet(), line.isBG(), line.songPart());
+                    line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color());
         }
 
         // Case 2: Line already has timed words -> build per-char kana readings across `lineText`
@@ -498,7 +498,7 @@ public final class KuromojiRomanizer {
             // Fallback: tokenize just this word, preserving any original per-word romaji.
             List<Token> wordTokens = tokenizer.tokenize(trimmed);
             List<Word> fallback = buildRubyWordsFromTokens(
-                    wordTokens, word.startMs(), word.endMs(), word.endsWithSpace(), style);
+                    wordTokens, word.startMs(), word.endMs(), word.endsWithSpace(), style, word.color());
             if (!fallback.isEmpty()) {
                 distributeOriginalRomajiToRubyWords(word.romaji(), fallback);
                 enrichedWords.addAll(fallback);
@@ -510,7 +510,7 @@ public final class KuromojiRomanizer {
 
         return changed
                 ? new LyricsLine(line.startTimeMs(), line.endTimeMs(), lineText, enrichedWords,
-                line.agentId(), line.isDuet(), line.isBG(), line.songPart())
+                line.agentId(), line.isDuet(), line.isBG(), line.songPart(), line.color())
                 : line;
     }
 
@@ -560,7 +560,7 @@ public final class KuromojiRomanizer {
                     originalWord.text(),
                     originalWord.romaji(),
                     originalWord.endsWithSpace(),
-                    RubyGenerator.formatRuby(rubyStr, style)));
+                    RubyGenerator.formatRuby(rubyStr, style), originalWord.color()));
         }
 
         // Multiple runs inside one word (e.g. "遠回りして" -> "遠回"[とおまわ] + "りして", or "真白な" -> "真白"[まっしろ] + "な"):
@@ -642,7 +642,7 @@ public final class KuromojiRomanizer {
                     anyRuby = true;
                 }
             }
-            out.add(new Word(cursorMs, rEnd, subText, runRoms[r], trailSpace, ruby));
+            out.add(new Word(cursorMs, rEnd, subText, runRoms[r], trailSpace, ruby, originalWord.color()));
             cursorMs = rEnd;
         }
         return anyRuby ? out : Collections.emptyList();
@@ -689,7 +689,7 @@ public final class KuromojiRomanizer {
                 r = guides.get(i);
             }
             if (r != null && !r.isEmpty()) {
-                words.set(i, new Word(w.startMs(), w.endMs(), w.text(), r, w.endsWithSpace(), w.ruby()));
+                words.set(i, new Word(w.startMs(), w.endMs(), w.text(), r, w.endsWithSpace(), w.ruby(), w.color()));
             }
         }
     }
@@ -699,7 +699,8 @@ public final class KuromojiRomanizer {
             long startMs,
             long endMs,
             boolean finalSpace,
-            RubyStyle style) {
+            RubyStyle style,
+            int color) {
         record Piece(String text, @Nullable String hiraRuby, boolean spaceAfter) {
         }
         List<Piece> pieces = new ArrayList<>(tokens.size() * 2);
@@ -761,7 +762,7 @@ public final class KuromojiRomanizer {
                     ? endMs
                     : (startMs + duration * seen / Math.max(1, totalChars));
             boolean sp = p.spaceAfter || (i == pieces.size() - 1 && finalSpace);
-            words.add(new Word(cursorMs, wEnd, p.text, null, sp, p.hiraRuby));
+            words.add(new Word(cursorMs, wEnd, p.text, null, sp, p.hiraRuby, color));
             cursorMs = wEnd;
         }
         return words;

@@ -76,7 +76,7 @@ public final class LyricsOrderedListPreference extends Preference {
 
     private static final List<String> SOURCE_PROVIDER_ORDER = Arrays.asList(
             "Apple", "LyricsPlus", "LrcRed", "bLyrics", "Lyricify", "Unison",
-            "PetitLyrics", "AMLL", "QQ", "SimpMusic", "KuGou", "Musixmatch",
+            "LRCHub2", "PetitLyrics", "AMLL", "QQ", "SimpMusic", "KuGou", "Musixmatch",
             "YTMusic", "LRCLIB", "NetEase", "Luna", "Kuwo", "LunaBeat",
             "Captions", "Spotify", "Deezer", "SpicyLyrics", "Genius");
 
@@ -117,6 +117,7 @@ public final class LyricsOrderedListPreference extends Preference {
         PROVIDER_URLS.put("SpicyLyrics", "https://developers.spicylyrics.org/");
         PROVIDER_URLS.put("Genius", "https://genius.com/");
         PROVIDER_URLS.put("LrcRed", "https://lrc.red/");
+        PROVIDER_URLS.put("LRCHub2", "https://lrchub.coreone.work/");
     }
 
     private static String sourceProviderLabel(String id) {

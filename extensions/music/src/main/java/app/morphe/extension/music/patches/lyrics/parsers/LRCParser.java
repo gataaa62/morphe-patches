@@ -304,7 +304,7 @@ public final class LRCParser {
             LyricsLine cur = lines.get(i);
             long nextStart = i + 1 < lines.size() ? lines.get(i + 1).startTimeMs() : LyricsLine.NO_TIME;
             lines.set(i, new LyricsLine(cur.startTimeMs(), estimateEndMs(cur.startTimeMs(), nextStart, cur.text()),
-                    cur.text(), cur.words(), cur.agentId(), cur.isDuet(), cur.isBG(), cur.songPart()));
+                    cur.text(), cur.words(), cur.agentId(), cur.isDuet(), cur.isBG(), cur.songPart(), cur.color()));
         }
     }
 
@@ -320,7 +320,7 @@ public final class LRCParser {
             String cleanCurr = cleanTextForComparison(curr.text());
             if (!cleanCurr.isEmpty() && cleanCurr.equals(cleanTextForComparison(prev.text()))) {
                 lines.set(i, new LyricsLine(curr.startTimeMs(), curr.endTimeMs(), curr.text(),
-                        curr.words(), curr.agentId(), curr.isDuet(), true, curr.songPart()));
+                        curr.words(), curr.agentId(), curr.isDuet(), true, curr.songPart(), curr.color()));
             }
         }
     }
@@ -381,7 +381,7 @@ public final class LRCParser {
 
             lines.set(i, new LyricsLine(
                     orig.startTimeMs(), orig.endTimeMs(), orig.text(),
-                    orig.words(), sp, isDuet, orig.isBG(), orig.songPart()));
+                    orig.words(), sp, isDuet, orig.isBG(), orig.songPart(), orig.color()));
         }
     }
 
@@ -444,7 +444,7 @@ public final class LRCParser {
             int lastIdx = words.size() - 1;
             Word last = words.get(lastIdx);
             if (pendingStart > last.startMs()) {
-                words.set(lastIdx, new Word(last.startMs(), pendingStart, last.text(), last.romaji(), last.endsWithSpace(), last.ruby()));
+                words.set(lastIdx, new Word(last.startMs(), pendingStart, last.text(), last.romaji(), last.endsWithSpace(), last.ruby(), last.color()));
             }
         }
 
@@ -485,7 +485,7 @@ public final class LRCParser {
         final Word previous = words.get(words.size() - 1);
         if (!previous.endsWithSpace()) {
             words.set(words.size() - 1, new Word(previous.startMs(), previous.endMs(),
-                    previous.text(), previous.romaji(), true, previous.ruby()));
+                    previous.text(), previous.romaji(), true, previous.ruby(), previous.color()));
         }
     }
 
@@ -518,7 +518,7 @@ public final class LRCParser {
         if (remainder.isEmpty()) {
             stripped.remove(0);
         } else {
-            stripped.set(0, new Word(first.startMs(), first.endMs(), remainder, first.romaji(), first.endsWithSpace(), first.ruby()));
+            stripped.set(0, new Word(first.startMs(), first.endMs(), remainder, first.romaji(), first.endsWithSpace(), first.ruby(), first.color()));
         }
         return stripped;
     }
@@ -787,7 +787,7 @@ public final class LRCParser {
                 // Only the end time is filled in, so the reading and the trailing space stay as
                 // they were: losing either costs a word boundary at the next write.
                 words.set(i, new Word(word.startMs(), words.get(i + 1).startMs(),
-                        word.text(), word.romaji(), word.endsWithSpace(), word.ruby()));
+                        word.text(), word.romaji(), word.endsWithSpace(), word.ruby(), word.color()));
             }
         }
         if (!words.isEmpty()) {
@@ -796,7 +796,7 @@ public final class LRCParser {
             if (lastWord.endMs() == LyricsLine.NO_TIME) {
                 words.set(last, new Word(lastWord.startMs(),
                         lastWord.startMs() + lastFallbackMs,
-                        lastWord.text(), lastWord.romaji(), lastWord.endsWithSpace(), lastWord.ruby()));
+                        lastWord.text(), lastWord.romaji(), lastWord.endsWithSpace(), lastWord.ruby(), lastWord.color()));
             }
         }
     }
