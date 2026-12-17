@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-15T12:16:21",
-  "description": "## [1.4.0](https://github.com/gataaa62/morphe-patches/compare/v1.3.2...v1.4.0) (2026-12-15)\n\n### ✨ New Features\n\n* TTML gradients and styles, offset buttons, LRCHub2 prefetch fix, TTML export ([5e38667](https://github.com/gataaa62/morphe-patches/commit/5e38667c1ce8879d648afa9210b4ad79421a0dd2))",
-  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-17T21:17:00",
+  "description": "## [1.5.0](https://github.com/gataaa62/morphe-patches/compare/v1.4.0...v1.5.0) (2026-12-17)\n\n### ✨ New Features\n\n* **lyrics:** add Bergamot, Opus-MT, NLLB-200 and HY-MT on-device translation providers ([c8c0dc2](https://github.com/gataaa62/morphe-patches/commit/c8c0dc2cdc54bc596ae263803aedae865b065c0e))\n\n### 🐛 Bug Fixes\n\n* declare foxletClassesJar before dependencies ([2e3015f](https://github.com/gataaa62/morphe-patches/commit/2e3015fc7bb79d6beca6c806e13350eee19f6ffa))\n* dontwarn ONNX Runtime in extensions, keep its classes in assistant ([4a6640f](https://github.com/gataaa62/morphe-patches/commit/4a6640fb93202e8c3ccbd28ed875b99bb456af76))\n* drop KotlinCompile task wiring from assistant library, use builtBy for Foxlet classes.jar ([b66c27a](https://github.com/gataaa62/morphe-patches/commit/b66c27a28b028632b35432ab5f9b1da34c0c7e51))\n* remove Bergamot translation provider and Foxlet build wiring ([d091929](https://github.com/gataaa62/morphe-patches/commit/d091929e83d18e2da16b6cc3459260fa5f18a58f))",
+  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
