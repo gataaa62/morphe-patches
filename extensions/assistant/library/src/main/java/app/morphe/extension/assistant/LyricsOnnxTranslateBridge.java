@@ -90,6 +90,14 @@ public final class LyricsOnnxTranslateBridge {
     private static volatile boolean ortLoaded;
     private static OrtEnvironment environment;
 
+    /**
+     * What the current call is doing ("download", "session-encoder", "run-step",
+     * ...), for the failure toast: the toast only shows about two lines, so the
+     * stage and the start of the exception message have to fit in it.
+     * translateLines is synchronized, so a plain static is enough.
+     */
+    private static String stage = "init";
+
     // Loaded models are kept for the next call; translation is synchronized, so no
     // locking beyond that is needed. Only the most recent model of each kind is kept.
     private static String cachedOpusRepo;
@@ -137,6 +145,7 @@ public final class LyricsOnnxTranslateBridge {
                 return null;
             }
             Context appContext = context.getApplicationContext();
+            stage = "init";
             ensureOrtRuntime(appContext);
             if (PROVIDER_OPUS_MT.equals(providerId)) {
                 return translateOpus(appContext, lines, source, target);
@@ -152,12 +161,14 @@ public final class LyricsOnnxTranslateBridge {
             // Include the exception in the message itself: printException also
             // surfaces it as a toast, and without the cause the toast only says
             // the translation failed, which is not enough to diagnose on device.
-            String detail = ex.getClass().getSimpleName()
-                    + (ex.getMessage() != null ? ": " + ex.getMessage() : "");
-            if (detail.length() > 160) {
-                detail = detail.substring(0, 160);
-            }
-            String message = "ONNX " + providerId + " failed: " + detail;
+            String detail = ex.getMessage() != null
+                    ? ex.getMessage() : ex.getClass().getSimpleName();
+            // OrtException messages start with this boilerplate; the useful part
+            // (missing input, node name, ...) follows it.
+            detail = detail.replaceFirst("^Error code - [A-Z_]+ - ", "");
+            String fullMessage = providerId + " " + stage + ": " + detail;
+            final String message = fullMessage.length() > 90
+                    ? fullMessage.substring(0, 90) : fullMessage;
             Logger.printException(() -> message, ex);
             return null;
         }
@@ -479,6 +490,7 @@ public final class LyricsOnnxTranslateBridge {
 
     private static void ensureModelFiles(File directory, String repo,
                                          List<ModelFile> files) throws Exception {
+        stage = "download";
         for (ModelFile file : files) {
             File local = new File(directory, file.localName);
             if (local.isFile()
@@ -510,14 +522,27 @@ public final class LyricsOnnxTranslateBridge {
                  FileOutputStream output = new FileOutputStream(temporary)) {
                 copy(input, output);
             }
+            // For files without a pinned size, a cleanly closed but truncated
+            // body would otherwise be installed and reused forever.
+            long contentLength = connection.getContentLengthLong();
+            if (file.size < 0 && contentLength > 0
+                    && temporary.length() != contentLength) {
+                long downloaded = temporary.length();
+                //noinspection ResultOfMethodCallIgnored
+                temporary.delete();
+                throw new IllegalStateException("Truncated download for "
+                        + file.repoPath + ": " + downloaded
+                        + " != " + contentLength);
+            }
         } finally {
             connection.disconnect();
         }
         if (file.size >= 0 && temporary.length() != file.size) {
+            long downloaded = temporary.length();
             //noinspection ResultOfMethodCallIgnored
             temporary.delete();
             throw new IllegalStateException("Size mismatch for " + file.repoPath
-                    + ": " + temporary.length() + " != " + file.size);
+                    + ": " + downloaded + " != " + file.size);
         }
         if (file.sha256 != null && !file.sha256.equals(sha256(temporary))) {
             //noinspection ResultOfMethodCallIgnored
@@ -573,6 +598,10 @@ public final class LyricsOnnxTranslateBridge {
     }
 
     private static OrtSession createSession(File model) throws Exception {
+        String name = model.getName();
+        stage = name.startsWith("encoder") ? "session-encoder"
+                : name.startsWith("decoder_with_past") ? "session-decoder-past"
+                : name.startsWith("decoder") ? "session-decoder" : "session";
         OrtSession.SessionOptions options = new OrtSession.SessionOptions();
         try {
             int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
@@ -654,8 +683,10 @@ public final class LyricsOnnxTranslateBridge {
             }
             List<Integer> generated = new ArrayList<>();
             OrtSession.Result encoderResult = null;
+            OrtSession.Result firstResult = null;
             OrtSession.Result pastResult = null;
             try {
+                stage = "run-encoder";
                 Map<String, OnnxTensor> encoderInputs = new LinkedHashMap<>();
                 encoderInputs.put("input_ids", longTensor(source, new long[]{1, source.length}));
                 encoderInputs.put("attention_mask", longTensor(mask, new long[]{1, mask.length}));
@@ -676,6 +707,7 @@ public final class LyricsOnnxTranslateBridge {
                 decoderInputs.put("encoder_attention_mask",
                         longTensor(mask, new long[]{1, mask.length}));
                 decoderInputs.put("encoder_hidden_states", (OnnxTensor) hiddenStates);
+                stage = "run-decoder";
                 OrtSession.Result result;
                 try {
                     result = decoder.run(decoderInputs);
@@ -683,16 +715,37 @@ public final class LyricsOnnxTranslateBridge {
                     decoderInputs.remove("encoder_hidden_states");
                     closeTensors(decoderInputs);
                 }
+                firstResult = result;
                 pastResult = result;
+                // The decoder-with-past graph takes the encoder key/values as
+                // inputs on every step, but only outputs the decoder ones, so
+                // the encoder past from this first result must be kept and
+                // re-fed each step. Feeding only the previous step's outputs
+                // fails from the second step on with a missing-input
+                // OrtException (verified against opus-mt-en-jap: decoder
+                // outputs 25 values, decoder-with-past needs 26 inputs and
+                // outputs 13).
+                Map<String, OnnxTensor> encoderPast = new LinkedHashMap<>();
+                for (Map.Entry<String, OnnxValue> entry : result) {
+                    if (entry.getKey().startsWith("present.")
+                            && entry.getKey().contains(".encoder.")) {
+                        encoderPast.put("past_key_values."
+                                        + entry.getKey().substring("present.".length()),
+                                (OnnxTensor) entry.getValue());
+                    }
+                }
                 int next = pickNext(result, suppressed);
                 while (next != eosId && next >= 0 && generated.size() < maxTokens) {
                     generated.add(next);
+                    stage = "run-step";
                     Map<String, OnnxTensor> stepInputs = new LinkedHashMap<>();
                     stepInputs.put("input_ids", longTensor(new long[]{next}, new long[]{1, 1}));
                     stepInputs.put("encoder_attention_mask",
                             longTensor(mask, new long[]{1, mask.length}));
+                    stepInputs.putAll(encoderPast);
                     for (Map.Entry<String, OnnxValue> entry : pastResult) {
-                        if (entry.getKey().startsWith("present.")) {
+                        if (entry.getKey().startsWith("present.")
+                                && entry.getKey().contains(".decoder.")) {
                             stepInputs.put("past_key_values."
                                             + entry.getKey().substring("present.".length()),
                                     (OnnxTensor) entry.getValue());
@@ -705,14 +758,19 @@ public final class LyricsOnnxTranslateBridge {
                         stepInputs.keySet().removeIf(name -> name.startsWith("past_key_values."));
                         closeTensors(stepInputs);
                     }
-                    pastResult.close();
+                    if (pastResult != firstResult) {
+                        pastResult.close();
+                    }
                     pastResult = stepResult;
                     next = pickNext(stepResult, suppressed);
                 }
                 return generated;
             } finally {
-                if (pastResult != null) {
+                if (pastResult != null && pastResult != firstResult) {
                     pastResult.close();
+                }
+                if (firstResult != null) {
+                    firstResult.close();
                 }
                 if (encoderResult != null) {
                     encoderResult.close();
@@ -1145,6 +1203,7 @@ public final class LyricsOnnxTranslateBridge {
                     inputs.put("past_key_values." + layer + ".key", emptyFp16Past());
                     inputs.put("past_key_values." + layer + ".value", emptyFp16Past());
                 }
+                stage = "run";
                 OrtSession.Result result;
                 try {
                     result = session.run(inputs);
@@ -1329,6 +1388,7 @@ public final class LyricsOnnxTranslateBridge {
         }
 
         static SpmModel load(File file) throws Exception {
+            stage = "tokenizer";
             byte[] data;
             try (InputStream input = new FileInputStream(file);
                  ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -1640,6 +1700,7 @@ public final class LyricsOnnxTranslateBridge {
         }
 
         static ByteBpeTokenizer load(File file) throws Exception {
+            stage = "tokenizer";
             JSONObject root = new JSONObject(readText(file));
             JSONObject model = root.getJSONObject("model");
             JSONObject vocabJson = model.getJSONObject("vocab");
