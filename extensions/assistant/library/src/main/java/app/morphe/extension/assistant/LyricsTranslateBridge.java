@@ -84,6 +84,7 @@ public final class LyricsTranslateBridge {
             if (source == null || source.equals(target)) {
                 return null;
             }
+            fixResourceIds(appContext);
             ensureLibrary(appContext);
             ensureMlKit(appContext);
 
@@ -107,7 +108,7 @@ public final class LyricsTranslateBridge {
                 return out;
             }
         } catch (Throwable ex) {
-            Logger.printInfo(() -> "ML Kit translation failed: " + ex);
+            Logger.printException(() -> "ML Kit translation failed", ex);
             return null;
         }
     }
@@ -149,6 +150,60 @@ public final class LyricsTranslateBridge {
         if (hebrew > 0) return TranslateLanguage.HEBREW;
         if (latin > 0) return TranslateLanguage.ENGLISH;
         return null;
+    }
+
+    /**
+     * ML Kit reads its model metadata through the resource IDs compiled into its R class
+     * when the extension was built. Those IDs do not match the patched app, where the
+     * lyrics patch copies the same raw/xml resources in under new IDs, so the metadata
+     * lookup fails and no model ever downloads. Point the R fields (and the copy the
+     * metadata reader caches in its static initializer) at the app's IDs, found by name.
+     */
+    private static void fixResourceIds(Context context) {
+        try {
+            android.content.res.Resources resources = context.getResources();
+            String packageName = context.getPackageName();
+            int metadataId = resources.getIdentifier(
+                    "translate_models_metadata", "raw", packageName);
+            int defaultsId = resources.getIdentifier(
+                    "rapid_response_client_defaults", "xml", packageName);
+            if (metadataId != 0) {
+                setStaticInt("com.google.mlkit.nl.translate.R$raw",
+                        "translate_models_metadata", metadataId);
+                setStaticInt("com.google.mlkit.nl.translate.internal.zzt",
+                        "zza", metadataId);
+            }
+            if (defaultsId != 0) {
+                setStaticInt("com.google.mlkit.nl.translate.R$xml",
+                        "rapid_response_client_defaults", defaultsId);
+            }
+        } catch (Throwable ex) {
+            Logger.printException(() -> "ML Kit resource id fix failed", ex);
+        }
+    }
+
+    private static void setStaticInt(String className, String fieldName, int value)
+            throws Exception {
+        Class<?> clazz = Class.forName(className);
+        java.lang.reflect.Field field = clazz.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        try {
+            field.setInt(null, value);
+            return;
+        } catch (IllegalAccessException ignored) {
+            // Static final: write through Unsafe instead.
+        }
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        java.lang.reflect.Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        Object unsafe = theUnsafe.get(null);
+        Object base = unsafeClass.getMethod("staticFieldBase", java.lang.reflect.Field.class)
+                .invoke(unsafe, field);
+        long offset = (Long) unsafeClass
+                .getMethod("staticFieldOffset", java.lang.reflect.Field.class)
+                .invoke(unsafe, field);
+        unsafeClass.getMethod("putInt", Object.class, long.class, int.class)
+                .invoke(unsafe, base, offset, value);
     }
 
     private static void ensureMlKit(Context context) {
