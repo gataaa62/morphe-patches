@@ -20,7 +20,15 @@ public class ProcessingProvidersTest {
 
     private static final List<String> KNOWN_TRANSLATION =
             List.of(ProcessingProviders.EMBEDDED, ProcessingProviders.GOOGLE,
+                    ProcessingProviders.MLKIT_TRANSLATE, ProcessingProviders.OPUS_MT,
+                    ProcessingProviders.NLLB, ProcessingProviders.HY_MT,
                     ProcessingProviders.OPENAI_COMPATIBLE, ProcessingProviders.DEEPL,
+                    ProcessingProviders.GEMINI_NANO);
+
+    /** Providers that download a model on first use, so they start off until opted in. */
+    private static final List<String> DOWNLOADABLE_TRANSLATION =
+            List.of(ProcessingProviders.MLKIT_TRANSLATE, ProcessingProviders.OPUS_MT,
+                    ProcessingProviders.NLLB, ProcessingProviders.HY_MT,
                     ProcessingProviders.GEMINI_NANO);
 
     private static final List<String> KNOWN_ROMANIZATION =
@@ -37,8 +45,8 @@ public class ProcessingProvidersTest {
                 ProcessingProviders.parseOrder(null, KNOWN_TRANSLATION);
         assertEquals(KNOWN_TRANSLATION.size(), entries.size());
         for (ProcessingProviders.ProviderEntry entry : entries) {
-            // Gemini Nano needs a model that may not be installed, so it starts off.
-            assertEquals(ProcessingProviders.GEMINI_NANO.equals(entry.id()), !entry.enabled());
+            // Providers that download a model on first use start off until the user opts in.
+            assertEquals(DOWNLOADABLE_TRANSLATION.contains(entry.id()), !entry.enabled());
         }
     }
 
@@ -104,9 +112,11 @@ public class ProcessingProvidersTest {
     @Test
     public void enabledProvidersNullExcludesGeminiNano() {
         List<String> enabled = ProcessingProviders.enabledProviders(null, KNOWN_TRANSLATION);
-        // Every provider except Gemini Nano, which starts off until the user opts in.
-        assertEquals(KNOWN_TRANSLATION.size() - 1, enabled.size());
-        assertFalse(enabled.contains(ProcessingProviders.GEMINI_NANO));
+        // Every provider except the downloadable ones, which start off until the user opts in.
+        assertEquals(KNOWN_TRANSLATION.size() - DOWNLOADABLE_TRANSLATION.size(), enabled.size());
+        for (String provider : DOWNLOADABLE_TRANSLATION) {
+            assertFalse(enabled.contains(provider));
+        }
     }
 
     @Test
@@ -220,7 +230,8 @@ public class ProcessingProvidersTest {
 
     @Test
     public void defaultTranslationOrder() {
-        assertEquals("embedded,google,-openai_compatible,-deepl,-gemini_nano",
+        assertEquals("embedded,google,-mlkit_translate,-opus_mt,-nllb,-hy_mt,"
+                        + "-openai_compatible,-deepl,-gemini_nano",
                 ProcessingProviders.DEFAULT_TRANSLATION_ORDER);
     }
 
