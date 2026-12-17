@@ -37,8 +37,6 @@ public final class ProcessingProviders {
     public static final String GEMINI_NANO = "gemini_nano";
     /** On-device ML Kit Translate; the language model downloads on first use. */
     public static final String MLKIT_TRANSLATE = "mlkit_translate";
-    /** On-device Bergamot (Firefox Translations models); downloads on first use. */
-    public static final String BERGAMOT = "bergamot";
     /** On-device Opus-MT (Helsinki-NLP, ONNX); downloads on first use. */
     public static final String OPUS_MT = "opus_mt";
     /** On-device NLLB-200 distilled (Meta, CC-BY-NC, ONNX); downloads on first use. */
@@ -53,19 +51,18 @@ public final class ProcessingProviders {
     public static final String DEEPL_LABEL = "DeepL";
     public static final String GEMINI_NANO_LABEL = "Gemini Nano (On-device)";
     public static final String MLKIT_TRANSLATE_LABEL = "ML Kit Translate (On-device)";
-    public static final String BERGAMOT_LABEL = "Bergamot (On-device)";
     public static final String OPUS_MT_LABEL = "Opus-MT (On-device)";
     public static final String NLLB_LABEL = "NLLB-200 (On-device)";
     public static final String HY_MT_LABEL = "HY-MT (On-device)";
 
     public static final List<String> TRANSLATION_ORDER =
-            List.of(EMBEDDED, GOOGLE, MLKIT_TRANSLATE, BERGAMOT, OPUS_MT, NLLB, HY_MT,
+            List.of(EMBEDDED, GOOGLE, MLKIT_TRANSLATE, OPUS_MT, NLLB, HY_MT,
                     OPENAI_COMPATIBLE, DEEPL, GEMINI_NANO);
     public static final List<String> ROMANIZATION_ORDER =
             List.of(EMBEDDED, GOOGLE, LOCAL, RIME, ICU, OPENAI_COMPATIBLE, GEMINI_NANO);
 
     public static final String DEFAULT_TRANSLATION_ORDER =
-            "embedded,google,-mlkit_translate,-bergamot,-opus_mt,-nllb,-hy_mt,"
+            "embedded,google,-mlkit_translate,-opus_mt,-nllb,-hy_mt,"
                     + "-openai_compatible,-deepl,-gemini_nano";
     public static final String DEFAULT_ROMANIZATION_ORDER =
             "embedded,google,-local,-rime,icu,-openai_compatible,-gemini_nano";
@@ -133,7 +130,7 @@ public final class ProcessingProviders {
                     // Rime Wordlist fetches word lists; leave it off for stored lists that predate
                     // it rather than downloading data an upgrade did not ask for.
                     entries.add(afterLocal(entries), new ProviderEntry(id, false));
-                } else if (MLKIT_TRANSLATE.equals(id) || BERGAMOT.equals(id)
+                } else if (MLKIT_TRANSLATE.equals(id)
                         || OPUS_MT.equals(id) || NLLB.equals(id) || HY_MT.equals(id)) {
                     // These download a model on first use; leave them off for stored lists
                     // that predate them rather than downloading unasked.

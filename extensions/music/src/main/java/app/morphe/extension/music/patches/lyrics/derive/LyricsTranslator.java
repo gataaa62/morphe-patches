@@ -335,7 +335,6 @@ public final class LyricsTranslator {
     /** Providers that download an on-device model on first use and then work offline. */
     private static boolean isDownloadableOnDevice(String provider) {
         return ProcessingProviders.MLKIT_TRANSLATE.equals(provider)
-                || ProcessingProviders.BERGAMOT.equals(provider)
                 || ProcessingProviders.OPUS_MT.equals(provider)
                 || ProcessingProviders.NLLB.equals(provider)
                 || ProcessingProviders.HY_MT.equals(provider);
@@ -344,9 +343,6 @@ public final class LyricsTranslator {
     private static String downloadableModelName(String provider) {
         if (ProcessingProviders.MLKIT_TRANSLATE.equals(provider)) {
             return app.morphe.extension.assistant.LyricsTranslateBridge.modelName();
-        }
-        if (ProcessingProviders.BERGAMOT.equals(provider)) {
-            return app.morphe.extension.assistant.LyricsBergamotBridge.modelName();
         }
         return app.morphe.extension.assistant.LyricsOnnxTranslateBridge.modelName(provider);
     }
@@ -357,9 +353,6 @@ public final class LyricsTranslator {
         List<String> translated;
         if (ProcessingProviders.MLKIT_TRANSLATE.equals(provider)) {
             translated = app.morphe.extension.assistant.LyricsTranslateBridge
-                    .translateLines(Utils.getContext(), lines, language);
-        } else if (ProcessingProviders.BERGAMOT.equals(provider)) {
-            translated = app.morphe.extension.assistant.LyricsBergamotBridge
                     .translateLines(Utils.getContext(), lines, language);
         } else {
             translated = app.morphe.extension.assistant.LyricsOnnxTranslateBridge

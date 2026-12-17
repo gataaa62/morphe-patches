@@ -57,8 +57,6 @@ class LicensesDialog extends AboutWebViewDialog {
             new License("LiteRT-LM", LicenseContent.APACHE_2),
             new License("ONNX Runtime", LicenseContent.APACHE_2),
             new License("Opus-MT models (Helsinki-NLP)", LicenseContent.APACHE_2),
-            new License("Foxlet Translate / Bergamot / Firefox Translations models",
-                    LicenseContent.FOXLET_BERGAMOT),
             new License("NLLB-200 distilled model (Meta)", LicenseContent.NLLB_CC_BY_NC),
             new License("HY-MT model (Tencent)", LicenseContent.HY_MT_NOTICE),
             new License("Morphe", List.of(LicenseContent.MORPHE_NOTICE, LicenseContent.GPL_3)),
@@ -835,13 +833,6 @@ class LicensesDialog extends AboutWebViewDialog {
                                      END OF TERMS AND CONDITIONS
                 """);
 
-        static final LicenseContent FOXLET_BERGAMOT = new LicenseContent("MIT / MPL-2.0", """
-                Foxlet Translate
-                https://github.com/yinvoke/foxlet-translate
-                MIT License. The Bergamot engine, Marian runtime and Firefox Translations
-                models it downloads are under the Mozilla Public License 2.0:
-                https://www.mozilla.org/en-US/MPL/2.0/
-                """);
         static final LicenseContent NLLB_CC_BY_NC = new LicenseContent("CC BY-NC 4.0", """
                 NLLB-200 distilled model, Meta AI
                 https://huggingface.co/facebook/nllb-200-distilled-600M

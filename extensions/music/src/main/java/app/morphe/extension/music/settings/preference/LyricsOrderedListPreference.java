@@ -182,7 +182,6 @@ public final class LyricsOrderedListPreference extends Preference {
                 case ProcessingProviders.OPENAI_COMPATIBLE -> openAiCompatibleLabel(kind());
                 case ProcessingProviders.DEEPL -> ProcessingProviders.DEEPL_LABEL;
                 case ProcessingProviders.MLKIT_TRANSLATE -> ProcessingProviders.MLKIT_TRANSLATE_LABEL;
-                case ProcessingProviders.BERGAMOT -> ProcessingProviders.BERGAMOT_LABEL;
                 case ProcessingProviders.OPUS_MT -> ProcessingProviders.OPUS_MT_LABEL;
                 case ProcessingProviders.NLLB -> ProcessingProviders.NLLB_LABEL;
                 case ProcessingProviders.HY_MT -> ProcessingProviders.HY_MT_LABEL;
