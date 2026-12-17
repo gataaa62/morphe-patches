@@ -57,9 +57,6 @@ val downloadFoxletClasses by tasks.registering {
         check(actual == "5d62f7b3868412ea33add9ed862e5e2c0c880cd78a0159221a4f5fc63d36520b") { "Foxlet classes.jar SHA-256 mismatch: $actual" }
     }
 }
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    dependsOn(downloadFoxletClasses)
-}
 tasks.withType<JavaCompile>().configureEach {
     dependsOn(downloadFoxletClasses)
 }
@@ -77,7 +74,7 @@ dependencies {
     // Foxlet is not on Maven Central or JitPack, so its v0.5.0 release AAR is downloaded
     // at build time and only classes.jar is used; the native libraries are downloaded
     // from that AAR on first use, see LyricsBergamotBridge.
-    implementation(files(foxletClassesJar))
+    implementation(files(foxletClassesJar).builtBy(downloadFoxletClasses))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.concurrent.futures)
     // On-device lyric translation with ONNX models. The native libraries are downloaded
