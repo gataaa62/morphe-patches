@@ -181,6 +181,7 @@ public final class LyricsOrderedListPreference extends Preference {
                 case ProcessingProviders.GOOGLE -> ProcessingProviders.GOOGLE_LABEL;
                 case ProcessingProviders.OPENAI_COMPATIBLE -> openAiCompatibleLabel(kind());
                 case ProcessingProviders.DEEPL -> ProcessingProviders.DEEPL_LABEL;
+                case ProcessingProviders.MLKIT_TRANSLATE -> ProcessingProviders.MLKIT_TRANSLATE_LABEL;
                 case ProcessingProviders.GEMINI_NANO -> ProcessingProviders.GEMINI_NANO_LABEL;
                 default -> id;
             };

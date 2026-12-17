@@ -215,14 +215,17 @@ public final class LyricsTranslator {
 
         final boolean deepl = ProcessingProviders.DEEPL.equals(provider);
         final boolean onDevice = ProcessingProviders.isOnDevice(provider);
-        if (!deepl && !ProcessingProviders.isAi(provider) && !onDevice) {
+        final boolean mlKit = ProcessingProviders.MLKIT_TRANSLATE.equals(provider);
+        if (!deepl && !ProcessingProviders.isAi(provider) && !onDevice && !mlKit) {
             return null;
         }
         final LyricsAiEndpointConfig.Endpoint endpoint = LyricsAiEndpointConfig.effective(
                 LyricsAiEndpointConfig.Feature.TRANSLATION);
         // The on-device provider has no cloud endpoint; its cache key is derived from the
         // provider and model name in LyricsCache instead.
-        final String aiModel = onDevice
+        final String aiModel = mlKit
+                ? app.morphe.extension.assistant.LyricsTranslateBridge.modelName()
+                : onDevice
                 ? app.morphe.extension.assistant.LyricsGenerativeAiBridge.modelName()
                 : endpoint.model();
 
@@ -237,7 +240,9 @@ public final class LyricsTranslator {
             return UNCHANGED;
         }
 
-        ProcessingProviders.Result ai = deepl
+        ProcessingProviders.Result ai = mlKit
+                ? mlKitTranslate(lines, language)
+                : deepl
                 ? deepLTranslate(lines, language)
                 : ProcessingProviders.mapLines(provider, endpoint, OpenAIClient.renderPrompt(
                 Settings.LYRICS_AI_TRANSLATION_PROMPT.get(), "translation",
@@ -325,6 +330,15 @@ public final class LyricsTranslator {
             Logger.printDebug(() -> "DeepL request failed", ex);
             return null;
         }
+    }
+
+    @Nullable
+    private static ProcessingProviders.Result mlKitTranslate(List<String> lines, String language) {
+        List<String> translated = app.morphe.extension.assistant.LyricsTranslateBridge
+                .translateLines(Utils.getContext(), lines, language);
+        return translated == null ? null
+                : new ProcessingProviders.Result(translated,
+                        app.morphe.extension.assistant.LyricsTranslateBridge.modelName());
     }
 
     @Nullable

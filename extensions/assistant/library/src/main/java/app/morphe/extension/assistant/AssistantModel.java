@@ -18,6 +18,7 @@ import androidx.annotation.Nullable;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.common.internal.CommonComponentRegistrar;
+import com.google.mlkit.nl.translate.NaturalLanguageTranslateRegistrar;
 import com.google.mlkit.common.sdkinternal.MlKitContext;
 import com.google.mlkit.genai.common.DownloadCallback;
 import com.google.mlkit.genai.common.FeatureStatus;
@@ -269,7 +270,8 @@ final class AssistantModel {
         if (!mlKitInitialized) {
             MlKitContext.initializeIfNeeded(
                     context.getApplicationContext(),
-                    Collections.singletonList(new CommonComponentRegistrar()));
+                    java.util.Arrays.asList(new CommonComponentRegistrar(),
+                            new NaturalLanguageTranslateRegistrar()));
             mlKitInitialized = true;
         }
         if (modelFutures == null) {

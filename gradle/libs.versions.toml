@@ -22,6 +22,7 @@ libass-jni = "0.1.2"
 # there with it. 0.20 and newer are built for Java 25 and do not compile with JDK 21.
 litertlm = "0.19.1"
 mlkit-genai-prompt = "1.0.0-beta5"
+mlkit-translate = "17.0.3"
 morphe-patcher = "2.9.0"
 morphe-patches-library = "2.5.0-dev.2"
 pngtastic = "1.8"
@@ -48,6 +49,7 @@ kxml2 = { module = "net.sf.kxml:kxml2", version.ref = "kxml2" }
 libass-jni = { module = "io.github.morpheapp:libass-jni", version.ref = "libass-jni" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 morphe-patches-library = { module = "io.github.morpheapp:morphe-patches-library", version.ref = "morphe-patches-library" }
 morphe-extensions-library = { module = "io.github.morpheapp:morphe-extensions-library", version.ref = "morphe-patches-library" }

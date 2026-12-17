@@ -35,6 +35,8 @@ public final class ProcessingProviders {
     public static final String DEEPL = "deepl";
     /** On-device Gemini Nano through Android ML Kit. Used only when the model is installed. */
     public static final String GEMINI_NANO = "gemini_nano";
+    /** On-device ML Kit Translate; the language model downloads on first use. */
+    public static final String MLKIT_TRANSLATE = "mlkit_translate";
 
     /** Brand names, kept out of the string resources so no translation can restate them. */
     public static final String EMBEDDED_LABEL = "Embedded";
@@ -42,14 +44,15 @@ public final class ProcessingProviders {
     public static final String OPENAI_COMPATIBLE_LABEL = "OpenAI Compatible";
     public static final String DEEPL_LABEL = "DeepL";
     public static final String GEMINI_NANO_LABEL = "Gemini Nano (On-device)";
+    public static final String MLKIT_TRANSLATE_LABEL = "ML Kit Translate (On-device)";
 
     public static final List<String> TRANSLATION_ORDER =
-            List.of(EMBEDDED, GOOGLE, OPENAI_COMPATIBLE, DEEPL, GEMINI_NANO);
+            List.of(EMBEDDED, GOOGLE, MLKIT_TRANSLATE, OPENAI_COMPATIBLE, DEEPL, GEMINI_NANO);
     public static final List<String> ROMANIZATION_ORDER =
             List.of(EMBEDDED, GOOGLE, LOCAL, RIME, ICU, OPENAI_COMPATIBLE, GEMINI_NANO);
 
     public static final String DEFAULT_TRANSLATION_ORDER =
-            "embedded,google,-openai_compatible,-deepl,-gemini_nano";
+            "embedded,google,-mlkit_translate,-openai_compatible,-deepl,-gemini_nano";
     public static final String DEFAULT_ROMANIZATION_ORDER =
             "embedded,google,-local,-rime,icu,-openai_compatible,-gemini_nano";
     /** Endpoints offered by name, in the order they are listed. */
@@ -116,6 +119,10 @@ public final class ProcessingProviders {
                     // Rime Wordlist fetches word lists; leave it off for stored lists that predate
                     // it rather than downloading data an upgrade did not ask for.
                     entries.add(afterLocal(entries), new ProviderEntry(id, false));
+                } else if (MLKIT_TRANSLATE.equals(id)) {
+                    // ML Kit Translate downloads a language model on first use; leave it off
+                    // for stored lists that predate it rather than downloading unasked.
+                    entries.add(new ProviderEntry(id, false));
                 } else if (GEMINI_NANO.equals(id)) {
                     // Gemini Nano needs a model installed by Android AICore; leave it off for
                     // stored lists that predate it rather than relying on a model that may be

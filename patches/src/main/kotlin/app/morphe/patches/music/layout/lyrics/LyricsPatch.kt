@@ -130,6 +130,13 @@ val lyricsPatch = patch(
                         "morphe_share_story_tag.xml",
                         "morphe_share_time_tag.xml")
                 )
+                // ML Kit Translate reads its model metadata from these resources by name;
+                // without them the on-device translation provider cannot download models.
+                copyResources(
+                    "lyricstranslate",
+                    ResourceGroup("raw", "translate_models_metadata.json"),
+                    ResourceGroup("xml", "rapid_response_client_defaults.xml")
+                )
                 copyResources(
                     "lyricsfullscreenbutton",
                     ResourceGroup("drawable",

@@ -22,6 +22,11 @@ dependencies {
     implementation(libs.mlkit.genai.prompt) {
         exclude(group = "androidx.appcompat")
     }
+    // On-device lyric translation. The native library is downloaded with the language
+    // model, see LyricsTranslateBridge.
+    implementation(libs.mlkit.translate) {
+        exclude(group = "androidx.appcompat")
+    }
     implementation(libs.concurrent.futures)
     // The native library is downloaded with the search model, see AssistantLocalModel.
     implementation(libs.litertlm.android) {

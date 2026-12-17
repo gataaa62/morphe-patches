@@ -14,6 +14,9 @@
 -keepclassmembers,allowobfuscation class * { @com.google.android.apps.common.proguard.UsedBy* *; }
 -keep,allowobfuscation class * implements com.google.firebase.components.ComponentRegistrar
 -keepclassmembers class * extends com.google.android.gms.internal.mlkit_genai_prompt.zzbaa { <fields>; }
+# The ML Kit Translate native library binds TranslateJni methods by class name.
+-keep class com.google.mlkit.nl.translate.** { *; }
+-keep class com.google.android.gms.internal.mlkit_translate.** { *; }
 -keepclassmembers class com.google.android.gms.common.api.internal.BasePendingResult { com.google.android.gms.common.api.internal.BasePendingResult$ReleasableResultGuardian mResultGuardian; }
 -keepclassmembers public class com.google.android.gms.common.internal.safeparcel.SafeParcelable { public static final *** NULL; }
 # The LiteRT-LM native library binds its methods and reads its config, callback and result
