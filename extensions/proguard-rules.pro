@@ -18,3 +18,7 @@
 }
 -dontwarn java.lang.reflect.AnnotatedType
 -dontwarn javax.lang.model.element.Modifier
+
+# ONNX Runtime classes live in the assistant extension; other extensions only
+# reference them through the assistant library bridge signatures.
+-dontwarn ai.onnxruntime.**

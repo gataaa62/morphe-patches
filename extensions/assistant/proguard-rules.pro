@@ -22,6 +22,8 @@
 # The LiteRT-LM native library binds its methods and reads its config, callback and result
 # classes through JNI by name, including getters no Java code calls, so all of it is kept as is.
 -keep class com.google.ai.edge.litertlm.** { *; }
+# The ONNX Runtime native library binds its Java classes through JNI by name.
+-keep class ai.onnxruntime.** { *; }
 -repackageclasses 'app.morphe.extension.assistant.lib'
 -allowaccessmodification
 -classobfuscationdictionary obfuscation-dictionary.txt
