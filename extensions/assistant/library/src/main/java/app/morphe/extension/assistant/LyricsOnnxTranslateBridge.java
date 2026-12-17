@@ -149,7 +149,7 @@ public final class LyricsOnnxTranslateBridge {
             }
             return null;
         } catch (Throwable ex) {
-            Logger.printInfo(() -> "ONNX translation (" + providerId + ") failed: " + ex);
+            Logger.printException(() -> "ONNX translation (" + providerId + ") failed", ex);
             return null;
         }
     }
@@ -232,14 +232,73 @@ public final class LyricsOnnxTranslateBridge {
                 || (arm64 && !ORT_ARM64_JNI_SHA256.equals(sha256(jni)))) {
             downloadOrtLibraries(directory, abi, library, jni);
         }
-        // Loaded by path first, ONNX Runtime then finds them already loaded instead of
-        // looking in the app's native library directory, where an extension cannot put
-        // them. The property is the other route its loader checks.
-        System.setProperty("onnxruntime.native.path", directory.getPath());
+        // Loaded by path, as an extension cannot put libraries in the app's native
+        // library directory.
         System.load(library.getPath());
         System.load(jni.getPath());
-        environment = OrtEnvironment.getEnvironment();
+        try {
+            environment = OrtEnvironment.getEnvironment();
+        } catch (UnsatisfiedLinkError ex) {
+            // On Android, ONNX Runtime's init() calls
+            // System.loadLibrary("onnxruntime4j_jni"), which only searches the app's
+            // native library directory and fails even though the library is already
+            // loaded by path above (the onnxruntime.native.path property and the
+            // .skip properties are only honoured off Android). Run the rest of
+            // init() by hand instead; the native methods are already registered.
+            Logger.printInfo(() -> "ONNX Runtime loadLibrary failed, initializing manually: "
+                    + ex.getMessage());
+            initializeOrtManually();
+            environment = OrtEnvironment.getEnvironment();
+        }
         ortLoaded = true;
+    }
+
+    /**
+     * The part of {@code ai.onnxruntime.OnnxRuntime.init()} after the native libraries
+     * are loaded, for the pinned ONNX Runtime version above. The class and its members
+     * are kept unobfuscated by the assistant extension's ProGuard rules.
+     */
+    private static void initializeOrtManually() throws Exception {
+        Class<?> runtime = Class.forName("ai.onnxruntime.OnnxRuntime");
+        java.lang.reflect.Field loaded = runtime.getDeclaredField("loaded");
+        loaded.setAccessible(true);
+        if (loaded.getBoolean(null)) {
+            return;
+        }
+        long apiHandle = (Long) invokeOrt(runtime, "initialiseAPIBase",
+                new Class<?>[]{int.class}, 31);
+        if (apiHandle == 0) {
+            throw new IllegalStateException(
+                    "ONNX Runtime native library does not match the bundled classes");
+        }
+        setOrtField(runtime, "ortApiHandle", apiHandle);
+        long trainingHandle = (Long) invokeOrt(runtime, "initialiseTrainingAPIBase",
+                new Class<?>[]{long.class, int.class}, apiHandle, 23);
+        setOrtField(runtime, "ortTrainingApiHandle", trainingHandle);
+        setOrtField(runtime, "ortCompileApiHandle",
+                invokeOrt(runtime, "initialiseCompileAPIBase",
+                        new Class<?>[]{long.class}, apiHandle));
+        setOrtField(runtime, "trainingEnabled", trainingHandle != 0);
+        setOrtField(runtime, "providers",
+                invokeOrt(runtime, "initialiseProviders",
+                        new Class<?>[]{long.class}, apiHandle));
+        setOrtField(runtime, "version",
+                invokeOrt(runtime, "initialiseVersion", new Class<?>[0]));
+        loaded.setBoolean(null, true);
+    }
+
+    private static Object invokeOrt(Class<?> runtime, String name, Class<?>[] types,
+                                    Object... arguments) throws Exception {
+        java.lang.reflect.Method method = runtime.getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        return method.invoke(null, arguments);
+    }
+
+    private static void setOrtField(Class<?> runtime, String name, Object value)
+            throws Exception {
+        java.lang.reflect.Field field = runtime.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(null, value);
     }
 
     private static void downloadOrtLibraries(File directory, String abi,
