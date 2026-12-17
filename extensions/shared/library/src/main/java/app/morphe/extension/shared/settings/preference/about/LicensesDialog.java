@@ -55,6 +55,12 @@ class LicensesDialog extends AboutWebViewDialog {
             new License("libass-jni", LicenseContent.GPL_3),
             new License("libunibreak", LicenseContent.LIBUNIBREAK),
             new License("LiteRT-LM", LicenseContent.APACHE_2),
+            new License("ONNX Runtime", LicenseContent.APACHE_2),
+            new License("Opus-MT models (Helsinki-NLP)", LicenseContent.APACHE_2),
+            new License("Foxlet Translate / Bergamot / Firefox Translations models",
+                    LicenseContent.FOXLET_BERGAMOT),
+            new License("NLLB-200 distilled model (Meta)", LicenseContent.NLLB_CC_BY_NC),
+            new License("HY-MT model (Tencent)", LicenseContent.HY_MT_NOTICE),
             new License("Morphe", List.of(LicenseContent.MORPHE_NOTICE, LicenseContent.GPL_3)),
             new License("pinyin-pro-data", LicenseContent.PINYIN_PRO_DATA),
             new License("PyThaiNLP", List.of(LicenseContent.PYTHAINLP_NOTICE, LicenseContent.APACHE_2,
@@ -829,6 +835,26 @@ class LicensesDialog extends AboutWebViewDialog {
                                      END OF TERMS AND CONDITIONS
                 """);
 
+        static final LicenseContent FOXLET_BERGAMOT = new LicenseContent("MIT / MPL-2.0", """
+                Foxlet Translate
+                https://github.com/yinvoke/foxlet-translate
+                MIT License. The Bergamot engine, Marian runtime and Firefox Translations
+                models it downloads are under the Mozilla Public License 2.0:
+                https://www.mozilla.org/en-US/MPL/2.0/
+                """);
+        static final LicenseContent NLLB_CC_BY_NC = new LicenseContent("CC BY-NC 4.0", """
+                NLLB-200 distilled model, Meta AI
+                https://huggingface.co/facebook/nllb-200-distilled-600M
+                Licensed under Creative Commons Attribution-NonCommercial 4.0 International:
+                https://creativecommons.org/licenses/by-nc/4.0/
+                The model is downloaded on first use and used for personal, non-commercial
+                translation only.
+                """);
+        static final LicenseContent HY_MT_NOTICE = new LicenseContent("Tencent HY-MT License", """
+                HY-MT model, Tencent
+                https://huggingface.co/tencent/HY-MT1.5-1.8B
+                Downloaded on first use; see the License.txt in the model repository for terms.
+                """);
         static final LicenseContent APACHE_2 = new LicenseContent("Apache License 2.0", """
                                               Apache License
                                         Version 2.0, January 2004

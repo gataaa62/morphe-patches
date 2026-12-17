@@ -215,16 +215,16 @@ public final class LyricsTranslator {
 
         final boolean deepl = ProcessingProviders.DEEPL.equals(provider);
         final boolean onDevice = ProcessingProviders.isOnDevice(provider);
-        final boolean mlKit = ProcessingProviders.MLKIT_TRANSLATE.equals(provider);
-        if (!deepl && !ProcessingProviders.isAi(provider) && !onDevice && !mlKit) {
+        final boolean downloadable = isDownloadableOnDevice(provider);
+        if (!deepl && !ProcessingProviders.isAi(provider) && !onDevice && !downloadable) {
             return null;
         }
         final LyricsAiEndpointConfig.Endpoint endpoint = LyricsAiEndpointConfig.effective(
                 LyricsAiEndpointConfig.Feature.TRANSLATION);
         // The on-device provider has no cloud endpoint; its cache key is derived from the
         // provider and model name in LyricsCache instead.
-        final String aiModel = mlKit
-                ? app.morphe.extension.assistant.LyricsTranslateBridge.modelName()
+        final String aiModel = downloadable
+                ? downloadableModelName(provider)
                 : onDevice
                 ? app.morphe.extension.assistant.LyricsGenerativeAiBridge.modelName()
                 : endpoint.model();
@@ -240,8 +240,8 @@ public final class LyricsTranslator {
             return UNCHANGED;
         }
 
-        ProcessingProviders.Result ai = mlKit
-                ? mlKitTranslate(lines, language)
+        ProcessingProviders.Result ai = downloadable
+                ? downloadableTranslate(provider, lines, language)
                 : deepl
                 ? deepLTranslate(lines, language)
                 : ProcessingProviders.mapLines(provider, endpoint, OpenAIClient.renderPrompt(
@@ -332,13 +332,41 @@ public final class LyricsTranslator {
         }
     }
 
+    /** Providers that download an on-device model on first use and then work offline. */
+    private static boolean isDownloadableOnDevice(String provider) {
+        return ProcessingProviders.MLKIT_TRANSLATE.equals(provider)
+                || ProcessingProviders.BERGAMOT.equals(provider)
+                || ProcessingProviders.OPUS_MT.equals(provider)
+                || ProcessingProviders.NLLB.equals(provider)
+                || ProcessingProviders.HY_MT.equals(provider);
+    }
+
+    private static String downloadableModelName(String provider) {
+        if (ProcessingProviders.MLKIT_TRANSLATE.equals(provider)) {
+            return app.morphe.extension.assistant.LyricsTranslateBridge.modelName();
+        }
+        if (ProcessingProviders.BERGAMOT.equals(provider)) {
+            return app.morphe.extension.assistant.LyricsBergamotBridge.modelName();
+        }
+        return app.morphe.extension.assistant.LyricsOnnxTranslateBridge.modelName(provider);
+    }
+
     @Nullable
-    private static ProcessingProviders.Result mlKitTranslate(List<String> lines, String language) {
-        List<String> translated = app.morphe.extension.assistant.LyricsTranslateBridge
-                .translateLines(Utils.getContext(), lines, language);
+    private static ProcessingProviders.Result downloadableTranslate(
+            String provider, List<String> lines, String language) {
+        List<String> translated;
+        if (ProcessingProviders.MLKIT_TRANSLATE.equals(provider)) {
+            translated = app.morphe.extension.assistant.LyricsTranslateBridge
+                    .translateLines(Utils.getContext(), lines, language);
+        } else if (ProcessingProviders.BERGAMOT.equals(provider)) {
+            translated = app.morphe.extension.assistant.LyricsBergamotBridge
+                    .translateLines(Utils.getContext(), lines, language);
+        } else {
+            translated = app.morphe.extension.assistant.LyricsOnnxTranslateBridge
+                    .translateLines(Utils.getContext(), provider, lines, language);
+        }
         return translated == null ? null
-                : new ProcessingProviders.Result(translated,
-                        app.morphe.extension.assistant.LyricsTranslateBridge.modelName());
+                : new ProcessingProviders.Result(translated, downloadableModelName(provider));
     }
 
     @Nullable

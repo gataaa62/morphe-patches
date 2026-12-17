@@ -23,6 +23,9 @@ libass-jni = "0.1.2"
 litertlm = "0.19.1"
 mlkit-genai-prompt = "1.0.0-beta5"
 mlkit-translate = "17.0.3"
+# LyricsOnnxTranslateBridge downloads the native libraries of this version. Update the
+# URL and checksums there with it.
+onnxruntime = "1.32.0"
 morphe-patcher = "2.9.0"
 morphe-patches-library = "2.5.0-dev.2"
 pngtastic = "1.8"
@@ -50,7 +53,9 @@ libass-jni = { module = "io.github.morpheapp:libass-jni", version.ref = "libass-
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit-genai-prompt" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 morphe-patches-library = { module = "io.github.morpheapp:morphe-patches-library", version.ref = "morphe-patches-library" }
 morphe-extensions-library = { module = "io.github.morpheapp:morphe-extensions-library", version.ref = "morphe-patches-library" }
 morphe-patcher = { module = "io.github.morpheapp:morphe-patcher", version.ref = "morphe-patcher" }
