@@ -149,7 +149,16 @@ public final class LyricsOnnxTranslateBridge {
             }
             return null;
         } catch (Throwable ex) {
-            Logger.printException(() -> "ONNX translation (" + providerId + ") failed", ex);
+            // Include the exception in the message itself: printException also
+            // surfaces it as a toast, and without the cause the toast only says
+            // the translation failed, which is not enough to diagnose on device.
+            String detail = ex.getClass().getSimpleName()
+                    + (ex.getMessage() != null ? ": " + ex.getMessage() : "");
+            if (detail.length() > 160) {
+                detail = detail.substring(0, 160);
+            }
+            String message = "ONNX " + providerId + " failed: " + detail;
+            Logger.printException(() -> message, ex);
             return null;
         }
     }
@@ -236,20 +245,30 @@ public final class LyricsOnnxTranslateBridge {
         // library directory.
         System.load(library.getPath());
         System.load(jni.getPath());
+        // On Android, ONNX Runtime's init() calls
+        // System.loadLibrary("onnxruntime4j_jni"), which only searches the app's
+        // native library directory and fails even though the library is already
+        // loaded by path above (the onnxruntime.native.path property and the
+        // .skip properties are only honoured off Android). Run the rest of init()
+        // by hand instead; the native methods are already registered by
+        // JNI_OnLoad. This must happen before touching OrtEnvironment (or any
+        // other ONNX Runtime class): their static initializers call init(), and
+        // if that throws, the class is marked erroneous for the rest of the
+        // process and every later use fails with NoClassDefFoundError, even
+        // after a successful manual initialization. init() itself is guarded
+        // by the loaded flag initializeOrtManually() sets, so the static
+        // initializers become no-ops afterwards.
         try {
-            environment = OrtEnvironment.getEnvironment();
-        } catch (UnsatisfiedLinkError ex) {
-            // On Android, ONNX Runtime's init() calls
-            // System.loadLibrary("onnxruntime4j_jni"), which only searches the app's
-            // native library directory and fails even though the library is already
-            // loaded by path above (the onnxruntime.native.path property and the
-            // .skip properties are only honoured off Android). Run the rest of
-            // init() by hand instead; the native methods are already registered.
-            Logger.printInfo(() -> "ONNX Runtime loadLibrary failed, initializing manually: "
-                    + ex.getMessage());
             initializeOrtManually();
-            environment = OrtEnvironment.getEnvironment();
+        } catch (Throwable ex) {
+            // Fall back to putting the download directory on the class loader's
+            // native library search path, so init()'s loadLibrary() finds the
+            // library when OrtEnvironment is first touched below.
+            Logger.printInfo(() -> "ONNX Runtime manual initialization failed, "
+                    + "trying class loader search path: " + ex);
+            injectNativeLibraryDirectory(directory);
         }
+        environment = OrtEnvironment.getEnvironment();
         ortLoaded = true;
     }
 
@@ -299,6 +318,83 @@ public final class LyricsOnnxTranslateBridge {
         java.lang.reflect.Field field = runtime.getDeclaredField(name);
         field.setAccessible(true);
         field.set(null, value);
+    }
+
+    /**
+     * Best-effort fallback: adds {@code directory} to the class loader's native
+     * library search path so {@code System.loadLibrary} finds the downloaded
+     * libraries. This reaches into {@code BaseDexClassLoader}/{@code DexPathList}
+     * internals, whose shape varies by Android version and which hidden-API
+     * restrictions may block, so failure here is only logged; the manual
+     * initialization above is the primary route.
+     */
+    private static void injectNativeLibraryDirectory(File directory) {
+        try {
+            ClassLoader loader = LyricsOnnxTranslateBridge.class.getClassLoader();
+            // BaseDexClassLoader declares pathList; walk up to find it.
+            java.lang.reflect.Field pathListField = null;
+            Class<?> loaderClass = loader.getClass();
+            while (pathListField == null && loaderClass != null) {
+                try {
+                    pathListField = loaderClass.getDeclaredField("pathList");
+                } catch (NoSuchFieldException ignored) {
+                    loaderClass = loaderClass.getSuperclass();
+                }
+            }
+            if (pathListField == null) {
+                throw new NoSuchFieldException("pathList");
+            }
+            pathListField.setAccessible(true);
+            Object pathList = pathListField.get(loader);
+
+            // nativeLibraryDirectories is a List<File> on newer Android and a
+            // File[] on older versions.
+            java.lang.reflect.Field directoriesField =
+                    pathList.getClass().getDeclaredField("nativeLibraryDirectories");
+            directoriesField.setAccessible(true);
+            Object directories = directoriesField.get(pathList);
+            if (directories instanceof List) {
+                @SuppressWarnings("unchecked")
+                List<File> list = (List<File>) directories;
+                if (!list.contains(directory)) {
+                    list.add(0, directory);
+                }
+            } else if (directories instanceof File[]) {
+                File[] old = (File[]) directories;
+                File[] updated = new File[old.length + 1];
+                updated[0] = directory;
+                System.arraycopy(old, 0, updated, 1, old.length);
+                directoriesField.set(pathList, updated);
+            }
+
+            // Newer Android resolves libraries through nativeLibraryPathElements
+            // instead of the directory list, so prepend an element as well when
+            // that field exists.
+            try {
+                java.lang.reflect.Field elementsField =
+                        pathList.getClass().getDeclaredField("nativeLibraryPathElements");
+                elementsField.setAccessible(true);
+                Object elements = elementsField.get(pathList);
+                if (elements != null && elements.getClass().isArray()) {
+                    Class<?> elementClass = elements.getClass().getComponentType();
+                    java.lang.reflect.Constructor<?> constructor =
+                            elementClass.getDeclaredConstructor(File.class);
+                    constructor.setAccessible(true);
+                    int length = java.lang.reflect.Array.getLength(elements);
+                    Object updated = java.lang.reflect.Array.newInstance(
+                            elementClass, length + 1);
+                    java.lang.reflect.Array.set(updated, 0,
+                            constructor.newInstance(directory));
+                    System.arraycopy(elements, 0, updated, 1, length);
+                    elementsField.set(pathList, updated);
+                }
+            } catch (Throwable ignored) {
+                // Older Android has no such field; the directory list is enough.
+            }
+        } catch (Throwable ex) {
+            Logger.printInfo(() -> "Could not add ONNX Runtime directory to the "
+                    + "class loader search path: " + ex);
+        }
     }
 
     private static void downloadOrtLibraries(File directory, String abi,
