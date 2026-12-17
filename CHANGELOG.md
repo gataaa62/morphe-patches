@@ -1,3 +1,9 @@
+## [1.5.4](https://github.com/gataaa62/morphe-patches/compare/v1.5.3...v1.5.4) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* keep encoder past key values across decoder_with_past steps ([74dae22](https://github.com/gataaa62/morphe-patches/commit/74dae225f5c6183aca09b9044b77ddb6ede147ca))
+
 ## [1.5.3](https://github.com/gataaa62/morphe-patches/compare/v1.5.2...v1.5.3) (2026-12-17)
 
 ### 🐛 Bug Fixes

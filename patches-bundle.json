@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-17T22:03:35",
-  "description": "## [1.5.3](https://github.com/gataaa62/morphe-patches/compare/v1.5.2...v1.5.3) (2026-12-17)\n\n### 🐛 Bug Fixes\n\n* initialize ONNX Runtime before touching OrtEnvironment, surface failure detail ([ac93912](https://github.com/gataaa62/morphe-patches/commit/ac939127559c8b79c40031db55beb0ec08bcca72))",
-  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.5.3/patches-1.5.3.mpp",
+  "created_at": "2026-12-17T22:15:05",
+  "description": "## [1.5.4](https://github.com/gataaa62/morphe-patches/compare/v1.5.3...v1.5.4) (2026-12-17)\n\n### 🐛 Bug Fixes\n\n* keep encoder past key values across decoder_with_past steps ([74dae22](https://github.com/gataaa62/morphe-patches/commit/74dae225f5c6183aca09b9044b77ddb6ede147ca))",
+  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.5.4/patches-1.5.4.mpp",
   "signature_download_url": "",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
