@@ -1,3 +1,9 @@
+## [1.5.3](https://github.com/gataaa62/morphe-patches/compare/v1.5.2...v1.5.3) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* initialize ONNX Runtime before touching OrtEnvironment, surface failure detail ([ac93912](https://github.com/gataaa62/morphe-patches/commit/ac939127559c8b79c40031db55beb0ec08bcca72))
+
 ## [1.5.2](https://github.com/gataaa62/morphe-patches/compare/v1.5.1...v1.5.2) (2026-12-17)
 
 ### 🐛 Bug Fixes
