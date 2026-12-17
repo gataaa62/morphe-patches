@@ -1,3 +1,9 @@
+## [1.5.1](https://github.com/gataaa62/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* remap ML Kit Translate resource ids to patched app resources ([0c1ee80](https://github.com/gataaa62/morphe-patches/commit/0c1ee800ef5a9acf4642782d1a1c41ff09593c6c))
+
 ## [1.5.0](https://github.com/gataaa62/morphe-patches/compare/v1.4.0...v1.5.0) (2026-12-17)
 
 ### ✨ New Features
