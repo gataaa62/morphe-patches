@@ -1,3 +1,9 @@
+## [1.5.2](https://github.com/gataaa62/morphe-patches/compare/v1.5.1...v1.5.2) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* initialize ONNX Runtime manually when loadLibrary cannot find downloaded jni lib ([4b82da3](https://github.com/gataaa62/morphe-patches/commit/4b82da32d30d7fb50e485566df6fe88c3580bc48))
+
 ## [1.5.1](https://github.com/gataaa62/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-17)
 
 ### 🐛 Bug Fixes
