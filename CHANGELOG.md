@@ -1,3 +1,9 @@
+## [1.7.1](https://github.com/gataaa62/morphe-patches/compare/v1.7.0...v1.7.1) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* raise Media3 audio sink playback speed clamp to 100x ([0ccd025](https://github.com/gataaa62/morphe-patches/commit/0ccd025dcfab2162de76ea8a2b9d3fed2ad1500b))
+
 ## [1.7.0](https://github.com/gataaa62/morphe-patches/compare/v1.6.0...v1.7.0) (2026-12-18)
 
 ### ✨ New Features
