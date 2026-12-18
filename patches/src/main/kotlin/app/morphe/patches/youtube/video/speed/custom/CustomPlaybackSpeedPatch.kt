@@ -124,7 +124,7 @@ internal val customPlaybackSpeedPatch = patch(
                 val limitMaxRegister = getInstruction<OneRegisterInstruction>(limitMaxIndex).registerA
 
                 replaceInstruction(limitMinIndex, "const/high16 v$limitMinRegister, 0.0f")
-                replaceInstruction(limitMaxIndex, "const/high16 v$limitMaxRegister, 8.0f")
+                replaceInstruction(limitMaxIndex, "const/high16 v$limitMaxRegister, 100.0f")
             }
         }
 

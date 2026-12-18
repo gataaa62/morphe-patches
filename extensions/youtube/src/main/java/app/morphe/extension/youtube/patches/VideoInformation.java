@@ -109,7 +109,7 @@ public final class VideoInformation extends BaseVideoInformation {
      * and the UI selector starts flickering and acting weird.
      * Over 10x and the speeds show up out of order in the UI selector.
      */
-    public static final float PLAYBACK_SPEED_MAXIMUM = 8;
+    public static final float PLAYBACK_SPEED_MAXIMUM = 100;
 
     private static final float DEFAULT_PLAYBACK_AUDIO_PITCH = 1.0f;
     
