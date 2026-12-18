@@ -1087,7 +1087,8 @@ public final class LyricsOnnxTranslateBridge {
         boolean[] suppressed = new boolean[NLLB_VOCAB_SIZE];
         suppressed[0] = true; // <s>
         suppressed[1] = true; // <pad>
-        for (int id = 256000; id < NLLB_VOCAB_SIZE; id++) {
+        // Language tokens start at 256001; 256000 is the last normal piece.
+        for (int id = 256001; id < NLLB_VOCAB_SIZE; id++) {
             suppressed[id] = true; // language and other added tokens
         }
         List<String> out = new ArrayList<>(lines.size());
@@ -1096,11 +1097,18 @@ public final class LyricsOnnxTranslateBridge {
                 out.add(line == null ? "" : line);
                 continue;
             }
-            List<Integer> pieceIds = cachedNllbTokenizer.encodeBpe(line.trim(), NLLB_UNK_ID);
+            // -1 marks unknown pieces: a real piece can also have spm id 3
+            // ('an'), which must not be confused with the model unk id.
+            List<Integer> pieceIds = cachedNllbTokenizer.encodeBpe(line.trim(), -1);
             int[] sourceIds = new int[pieceIds.size() + 2];
             sourceIds[0] = sourceLanguage;
             for (int i = 0; i < pieceIds.size(); i++) {
-                sourceIds[i + 1] = pieceIds.get(i);
+                // SentencePiece ids sit one below the model ids: the model
+                // inserts <pad> at 1 and moves <unk> to 3, shifting every
+                // normal piece up by one (spm 'an' 3 is model 4, the last
+                // spm piece 255999 is model 256000).
+                int pieceId = pieceIds.get(i);
+                sourceIds[i + 1] = pieceId < 0 ? NLLB_UNK_ID : pieceId + 1;
             }
             sourceIds[sourceIds.length - 1] = NLLB_EOS_ID;
             List<Integer> generated = cachedNllb.generate(sourceIds,
@@ -1108,8 +1116,8 @@ public final class LyricsOnnxTranslateBridge {
                     MAX_SEQ2SEQ_TOKENS);
             List<String> pieces = new ArrayList<>(generated.size());
             for (int id : generated) {
-                if (id > NLLB_UNK_ID && id < cachedNllbTokenizer.pieceCount()) {
-                    pieces.add(cachedNllbTokenizer.piece(id));
+                if (id > NLLB_UNK_ID && id - 1 < cachedNllbTokenizer.pieceCount()) {
+                    pieces.add(cachedNllbTokenizer.piece(id - 1));
                 }
             }
             out.add(detokenizePieces(pieces, target));
