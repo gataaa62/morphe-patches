@@ -1,3 +1,13 @@
+## [1.6.0](https://github.com/gataaa62/morphe-patches/compare/v1.5.4...v1.6.0) (2026-12-18)
+
+### ✨ New Features
+
+* raise YouTube playback speed limit to 100x ([c4a0217](https://github.com/gataaa62/morphe-patches/commit/c4a02170abd355821e7a7562df817a5a7010b708))
+
+### 🐛 Bug Fixes
+
+* offset NLLB SentencePiece ids to model ids ([263b448](https://github.com/gataaa62/morphe-patches/commit/263b44849901e2b9edeb88389c4fc4230d28cb6a))
+
 ## [1.5.4](https://github.com/gataaa62/morphe-patches/compare/v1.5.3...v1.5.4) (2026-12-17)
 
 ### 🐛 Bug Fixes

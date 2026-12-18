@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-17T22:15:05",
-  "description": "## [1.5.4](https://github.com/gataaa62/morphe-patches/compare/v1.5.3...v1.5.4) (2026-12-17)\n\n### 🐛 Bug Fixes\n\n* keep encoder past key values across decoder_with_past steps ([74dae22](https://github.com/gataaa62/morphe-patches/commit/74dae225f5c6183aca09b9044b77ddb6ede147ca))",
-  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.5.4/patches-1.5.4.mpp",
+  "created_at": "2026-12-18T09:41:48",
+  "description": "## [1.6.0](https://github.com/gataaa62/morphe-patches/compare/v1.5.4...v1.6.0) (2026-12-18)\n\n### ✨ New Features\n\n* raise YouTube playback speed limit to 100x ([c4a0217](https://github.com/gataaa62/morphe-patches/commit/c4a02170abd355821e7a7562df817a5a7010b708))\n\n### 🐛 Bug Fixes\n\n* offset NLLB SentencePiece ids to model ids ([263b448](https://github.com/gataaa62/morphe-patches/commit/263b44849901e2b9edeb88389c4fc4230d28cb6a))",
+  "download_url": "https://github.com/gataaa62/morphe-patches/releases/download/v1.6.0/patches-1.6.0.mpp",
   "signature_download_url": "",
-  "version": "1.5.4",
+  "version": "1.6.0",
   "public_key": "g8Ys9leTu2yeixojeR35HrNkK6eOSLpA6nNIizRutqI="
 }
