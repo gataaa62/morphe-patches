@@ -21,15 +21,16 @@ public class ProcessingProvidersTest {
     private static final List<String> KNOWN_TRANSLATION =
             List.of(ProcessingProviders.EMBEDDED, ProcessingProviders.GOOGLE,
                     ProcessingProviders.MLKIT_TRANSLATE, ProcessingProviders.OPUS_MT,
-                    ProcessingProviders.NLLB, ProcessingProviders.HY_MT,
+                    ProcessingProviders.M2M100, ProcessingProviders.NLLB,
+                    ProcessingProviders.HY_MT,
                     ProcessingProviders.OPENAI_COMPATIBLE, ProcessingProviders.DEEPL,
                     ProcessingProviders.GEMINI_NANO);
 
     /** Providers that download a model on first use, so they start off until opted in. */
     private static final List<String> DOWNLOADABLE_TRANSLATION =
             List.of(ProcessingProviders.MLKIT_TRANSLATE, ProcessingProviders.OPUS_MT,
-                    ProcessingProviders.NLLB, ProcessingProviders.HY_MT,
-                    ProcessingProviders.GEMINI_NANO);
+                    ProcessingProviders.M2M100, ProcessingProviders.NLLB,
+                    ProcessingProviders.HY_MT, ProcessingProviders.GEMINI_NANO);
 
     private static final List<String> KNOWN_ROMANIZATION =
             List.of(ProcessingProviders.EMBEDDED, ProcessingProviders.GOOGLE,
@@ -230,7 +231,7 @@ public class ProcessingProvidersTest {
 
     @Test
     public void defaultTranslationOrder() {
-        assertEquals("embedded,google,-mlkit_translate,-opus_mt,-nllb,-hy_mt,"
+        assertEquals("embedded,google,-mlkit_translate,-opus_mt,-m2m100,-nllb,-hy_mt,"
                         + "-openai_compatible,-deepl,-gemini_nano",
                 ProcessingProviders.DEFAULT_TRANSLATION_ORDER);
     }

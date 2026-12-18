@@ -57,6 +57,7 @@ class LicensesDialog extends AboutWebViewDialog {
             new License("LiteRT-LM", LicenseContent.APACHE_2),
             new License("ONNX Runtime", LicenseContent.APACHE_2),
             new License("Opus-MT models (Helsinki-NLP)", LicenseContent.APACHE_2),
+            new License("M2M100-418M model (Meta)", LicenseContent.M2M100_MIT),
             new License("NLLB-200 distilled model (Meta)", LicenseContent.NLLB_CC_BY_NC),
             new License("HY-MT model (Tencent)", LicenseContent.HY_MT_NOTICE),
             new License("Morphe", List.of(LicenseContent.MORPHE_NOTICE, LicenseContent.GPL_3)),
@@ -833,6 +834,11 @@ class LicensesDialog extends AboutWebViewDialog {
                                      END OF TERMS AND CONDITIONS
                 """);
 
+        static final LicenseContent M2M100_MIT = new LicenseContent("MIT License", """
+                M2M100-418M model, Meta AI
+                https://huggingface.co/facebook/m2m100_418M
+                Licensed under the MIT License. The model is downloaded on first use.
+                """);
         static final LicenseContent NLLB_CC_BY_NC = new LicenseContent("CC BY-NC 4.0", """
                 NLLB-200 distilled model, Meta AI
                 https://huggingface.co/facebook/nllb-200-distilled-600M

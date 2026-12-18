@@ -336,6 +336,7 @@ public final class LyricsTranslator {
     private static boolean isDownloadableOnDevice(String provider) {
         return ProcessingProviders.MLKIT_TRANSLATE.equals(provider)
                 || ProcessingProviders.OPUS_MT.equals(provider)
+                || ProcessingProviders.M2M100.equals(provider)
                 || ProcessingProviders.NLLB.equals(provider)
                 || ProcessingProviders.HY_MT.equals(provider);
     }

@@ -47,10 +47,11 @@ import app.morphe.extension.shared.Logger;
 
 /**
  * On-device lyric translation with ONNX Runtime: OPUS-MT (Helsinki-NLP Marian models,
- * Xenova ONNX exports), NLLB-200 distilled 600M (Meta, CC-BY-NC-4.0) and HY-MT1.5-1.8B
- * (Tencent, onnx-community q4f16 export). Free, no API key; each model downloads on first
- * use into app-private storage and then works offline. Downloads are large: OPUS-MT about
- * 140 MB per language pair, NLLB about 1.3 GB, HY-MT1.5 about 1.2 GB.
+ * Xenova ONNX exports), M2M100-418M (Meta, MIT), NLLB-200 distilled 600M (Meta,
+ * CC-BY-NC-4.0) and HY-MT1.5-1.8B (Tencent, onnx-community q4f16 export). Free, no API
+ * key; each model downloads on first use into app-private storage and then works
+ * offline. Downloads are large: OPUS-MT about 140 MB per language pair, M2M100 about
+ * 640 MB, NLLB about 900 MB, HY-MT1.5 about 1.2 GB.
  *
  * <p>Like {@link LyricsTranslateBridge}, the ONNX Runtime classes are bundled with the
  * extension but its native libraries cannot be: they are downloaded from the same AAR
@@ -58,14 +59,15 @@ import app.morphe.extension.shared.Logger;
  * app-private storage and loaded before ONNX Runtime looks for them in the app.
  *
  * <p>Tokenizers are pure Java: SentencePiece unigram (OPUS-MT) and BPE (NLLB) models are
- * parsed from their protobuf files, and the HY-MT byte-level BPE tokenizer from its
- * tokenizer.json. Decoding is greedy, one line at a time.
+ * parsed from their protobuf files, the M2M100 metaspace BPE and the HY-MT byte-level
+ * BPE tokenizers from their tokenizer.json. Decoding is greedy, one line at a time.
  *
  * <p>All methods block and must be called off the main thread.
  */
 public final class LyricsOnnxTranslateBridge {
 
     public static final String PROVIDER_OPUS_MT = "opus_mt";
+    public static final String PROVIDER_M2M100 = "m2m100";
     public static final String PROVIDER_NLLB = "nllb";
     public static final String PROVIDER_HY_MT = "hy_mt";
 
@@ -102,6 +104,8 @@ public final class LyricsOnnxTranslateBridge {
     // locking beyond that is needed. Only the most recent model of each kind is kept.
     private static String cachedOpusRepo;
     private static OpusModel cachedOpus;
+    private static Seq2SeqModel cachedM2m100;
+    private static MetaspaceBpeTokenizer cachedM2m100Tokenizer;
     private static Seq2SeqModel cachedNllb;
     private static SpmModel cachedNllbTokenizer;
     private static HyMtModel cachedHyMt;
@@ -112,6 +116,9 @@ public final class LyricsOnnxTranslateBridge {
     public static String modelName(String providerId) {
         if (PROVIDER_OPUS_MT.equals(providerId)) {
             return "OPUS-MT (ONNX)";
+        }
+        if (PROVIDER_M2M100.equals(providerId)) {
+            return "M2M100-418M (ONNX)";
         }
         if (PROVIDER_NLLB.equals(providerId)) {
             return "NLLB-200 600M (ONNX)";
@@ -149,6 +156,9 @@ public final class LyricsOnnxTranslateBridge {
             ensureOrtRuntime(appContext);
             if (PROVIDER_OPUS_MT.equals(providerId)) {
                 return translateOpus(appContext, lines, source, target);
+            }
+            if (PROVIDER_M2M100.equals(providerId)) {
+                return translateM2m100(appContext, lines, source, target);
             }
             if (PROVIDER_NLLB.equals(providerId)) {
                 return translateNllb(appContext, lines, source, target);
@@ -622,6 +632,10 @@ public final class LyricsOnnxTranslateBridge {
         return OnnxTensor.createTensor(environment, longs, shape);
     }
 
+    private static OnnxTensor boolTensor(boolean value) throws Exception {
+        return OnnxTensor.createTensor(environment, new boolean[]{value});
+    }
+
     private static int argmax(FloatBuffer logits, int offset, int size,
                               boolean[] suppressed) {
         int best = -1;
@@ -640,30 +654,80 @@ public final class LyricsOnnxTranslateBridge {
     }
 
     // ------------------------------------------------------------------
-    // Encoder-decoder models (OPUS-MT, NLLB)
+    // Encoder-decoder models (OPUS-MT, M2M100, NLLB)
     // ------------------------------------------------------------------
 
     /**
-     * Greedy decoding over the Xenova/optimum export layout: an encoder, a decoder
-     * without past (first step, computes the encoder key/values) and a decoder with
-     * past (later steps). The merged decoder export is not used: its cache branch
-     * fails on the third step with ONNX Runtime 1.32 (verified against opus-mt-en-jap).
+     * Greedy decoding over the Xenova/optimum export layout: an encoder plus either
+     * two decoder sessions (without past for the first step, which computes the
+     * encoder key/values, and with past for later steps; OPUS-MT) or one merged
+     * decoder session switched by its {@code use_cache_branch} input (M2M100, NLLB).
+     * The merged layout keeps only two sessions resident, which matters for the
+     * larger models: NLLB drops from about 1.34 GB of weights to about 900 MB.
      */
     private static final class Seq2SeqModel implements AutoCloseable {
         private final OrtSession encoder;
         private final OrtSession decoder;
+        @Nullable
         private final OrtSession decoderWithPast;
+        private final boolean merged;
 
         Seq2SeqModel(File directory) throws Exception {
+            this(directory, false);
+        }
+
+        Seq2SeqModel(File directory, boolean merged) throws Exception {
+            this.merged = merged;
             encoder = createSession(new File(directory, "encoder_model_quantized.onnx"));
             try {
-                decoder = createSession(new File(directory, "decoder_model_quantized.onnx"));
-                decoderWithPast = createSession(
-                        new File(directory, "decoder_with_past_model_quantized.onnx"));
+                if (merged) {
+                    decoder = createSession(new File(directory,
+                            "decoder_model_merged_quantized.onnx"));
+                    decoderWithPast = null;
+                } else {
+                    decoder = createSession(
+                            new File(directory, "decoder_model_quantized.onnx"));
+                    decoderWithPast = createSession(new File(directory,
+                            "decoder_with_past_model_quantized.onnx"));
+                }
             } catch (Throwable ex) {
                 encoder.close();
                 throw ex;
             }
+        }
+
+        /**
+         * Dummy past for the merged decoder's first step ({@code use_cache_branch}
+         * false): decoder past with sequence length 0, encoder past with length 1
+         * (a zero-length encoder past makes the merged graph's reshape fail). The
+         * caller owns the tensors and must close them after the run.
+         */
+        private Map<String, OnnxTensor> dummyPast() throws Exception {
+            Map<String, OnnxTensor> past = new LinkedHashMap<>();
+            try {
+                for (Map.Entry<String, ai.onnxruntime.NodeInfo> entry
+                        : decoder.getInputInfo().entrySet()) {
+                    String name = entry.getKey();
+                    if (!name.startsWith("past_key_values.")) {
+                        continue;
+                    }
+                    long[] shape = ((ai.onnxruntime.TensorInfo) entry.getValue().getInfo())
+                            .getShape();
+                    long heads = shape.length > 1 && shape[1] > 0 ? shape[1] : 16;
+                    long headDim = shape.length > 3 && shape[3] > 0 ? shape[3] : 64;
+                    long sequence = name.contains(".encoder.") ? 1 : 0;
+                    FloatBuffer zeros = ByteBuffer
+                            .allocateDirect((int) (heads * sequence * headDim)
+                                    * Float.BYTES)
+                            .order(ByteOrder.nativeOrder()).asFloatBuffer();
+                    past.put(name, OnnxTensor.createTensor(environment, zeros,
+                            new long[]{1, heads, sequence, headDim}));
+                }
+            } catch (Throwable ex) {
+                closeTensors(past);
+                throw ex;
+            }
+            return past;
         }
 
         /**
@@ -707,6 +771,10 @@ public final class LyricsOnnxTranslateBridge {
                 decoderInputs.put("encoder_attention_mask",
                         longTensor(mask, new long[]{1, mask.length}));
                 decoderInputs.put("encoder_hidden_states", (OnnxTensor) hiddenStates);
+                if (merged) {
+                    decoderInputs.put("use_cache_branch", boolTensor(false));
+                    decoderInputs.putAll(dummyPast());
+                }
                 stage = "run-decoder";
                 OrtSession.Result result;
                 try {
@@ -717,14 +785,12 @@ public final class LyricsOnnxTranslateBridge {
                 }
                 firstResult = result;
                 pastResult = result;
-                // The decoder-with-past graph takes the encoder key/values as
-                // inputs on every step, but only outputs the decoder ones, so
-                // the encoder past from this first result must be kept and
-                // re-fed each step. Feeding only the previous step's outputs
-                // fails from the second step on with a missing-input
-                // OrtException (verified against opus-mt-en-jap: decoder
-                // outputs 25 values, decoder-with-past needs 26 inputs and
-                // outputs 13).
+                // Later steps take the encoder key/values as inputs on every
+                // step, but only output the decoder ones (the merged decoder's
+                // cache branch returns dummy encoder tensors), so the encoder
+                // past from this first result must be kept and re-fed each step.
+                // Feeding only the previous step's outputs fails from the second
+                // step on (verified against opus-mt-en-jap and m2m100_418M).
                 Map<String, OnnxTensor> encoderPast = new LinkedHashMap<>();
                 for (Map.Entry<String, OnnxValue> entry : result) {
                     if (entry.getKey().startsWith("present.")
@@ -742,6 +808,10 @@ public final class LyricsOnnxTranslateBridge {
                     stepInputs.put("input_ids", longTensor(new long[]{next}, new long[]{1, 1}));
                     stepInputs.put("encoder_attention_mask",
                             longTensor(mask, new long[]{1, mask.length}));
+                    if (merged) {
+                        stepInputs.put("encoder_hidden_states", (OnnxTensor) hiddenStates);
+                        stepInputs.put("use_cache_branch", boolTensor(true));
+                    }
                     stepInputs.putAll(encoderPast);
                     for (Map.Entry<String, OnnxValue> entry : pastResult) {
                         if (entry.getKey().startsWith("present.")
@@ -753,8 +823,9 @@ public final class LyricsOnnxTranslateBridge {
                     }
                     OrtSession.Result stepResult;
                     try {
-                        stepResult = decoderWithPast.run(stepInputs);
+                        stepResult = (merged ? decoder : decoderWithPast).run(stepInputs);
                     } finally {
+                        stepInputs.remove("encoder_hidden_states");
                         stepInputs.keySet().removeIf(name -> name.startsWith("past_key_values."));
                         closeTensors(stepInputs);
                     }
@@ -792,7 +863,9 @@ public final class LyricsOnnxTranslateBridge {
         public void close() {
             closeQuietly(encoder);
             closeQuietly(decoder);
-            closeQuietly(decoderWithPast);
+            if (decoderWithPast != null) {
+                closeQuietly(decoderWithPast);
+            }
         }
     }
 
@@ -1034,6 +1107,92 @@ public final class LyricsOnnxTranslateBridge {
         return null;
     }
 
+
+    // ------------------------------------------------------------------
+    // M2M100-418M
+    // ------------------------------------------------------------------
+
+    private static final String M2M100_REPO = "Xenova/m2m100_418M";
+    /** M2M100 language token ids, from the added tokens of the Xenova tokenizer.json. */
+    private static final Map<String, Integer> M2M100_LANGUAGES = new HashMap<>();
+    static {
+        M2M100_LANGUAGES.put("ja", 128046); // __ja__
+        M2M100_LANGUAGES.put("en", 128022); // __en__
+        M2M100_LANGUAGES.put("ko", 128052); // __ko__
+        M2M100_LANGUAGES.put("zh", 128102); // __zh__
+        M2M100_LANGUAGES.put("ru", 128077); // __ru__
+        M2M100_LANGUAGES.put("ar", 128006); // __ar__
+        M2M100_LANGUAGES.put("hi", 128036); // __hi__
+        M2M100_LANGUAGES.put("th", 128090); // __th__
+        M2M100_LANGUAGES.put("el", 128021); // __el__
+        M2M100_LANGUAGES.put("he", 128035); // __he__
+    }
+    private static final int M2M100_EOS_ID = 2;
+    private static final int M2M100_UNK_ID = 3;
+    private static final int M2M100_VOCAB_SIZE = 128112;
+    /** First language token; everything from here up is a language token. */
+    private static final int M2M100_FIRST_LANGUAGE_ID = 128004;
+
+    private static List<String> translateM2m100(Context context, List<String> lines,
+                                                String source, String target) throws Exception {
+        if (cachedM2m100 == null) {
+            File directory = modelDirectory(context, "m2m100_418m");
+            // About 640 MB in total (encoder + merged decoder, two sessions).
+            // Sizes and SHA-256 hashes are the Hugging Face LFS oids of the
+            // Xenova export (config/tokenizer hashes computed from the files).
+            ensureModelFiles(directory, M2M100_REPO, Arrays.asList(
+                    new ModelFile("config.json", "config.json", 908,
+                            "1dbdf77ddc7809acd4c54ccf0eab46f840b40174afb1b6f6de8787244e832938"),
+                    new ModelFile("onnx/encoder_model_quantized.onnx",
+                            "encoder_model_quantized.onnx", 287856370,
+                            "13a94e354a9140764eb81102d77d3ec6952d796e6f113c651eeb3c3443da0386"),
+                    new ModelFile("onnx/decoder_model_merged_quantized.onnx",
+                            "decoder_model_merged_quantized.onnx", 344128178,
+                            "007654bcabb6cea6fd3bde34ce933137b431330b3755781145d7b6906270b45a"),
+                    new ModelFile("tokenizer.json", "tokenizer.json", 7988527,
+                            "03d9e111731c2d71f39a2c2a88499743e4c251385d07f0384b4349a23ba54363")));
+            cachedM2m100Tokenizer = MetaspaceBpeTokenizer.load(
+                    new File(directory, "tokenizer.json"));
+            cachedM2m100 = new Seq2SeqModel(directory, true);
+        }
+        int sourceLanguage = M2M100_LANGUAGES.get(source);
+        int targetLanguage = M2M100_LANGUAGES.get(target);
+        boolean[] suppressed = new boolean[M2M100_VOCAB_SIZE];
+        suppressed[0] = true; // <s>
+        suppressed[1] = true; // <pad>
+        for (int id = M2M100_FIRST_LANGUAGE_ID; id < M2M100_VOCAB_SIZE; id++) {
+            suppressed[id] = true; // language tokens
+        }
+        List<String> out = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            if (line == null || line.trim().isEmpty()) {
+                out.add(line == null ? "" : line);
+                continue;
+            }
+            List<Integer> pieceIds = cachedM2m100Tokenizer.encode(line.trim());
+            int[] sourceIds = new int[pieceIds.size() + 2];
+            sourceIds[0] = sourceLanguage;
+            for (int i = 0; i < pieceIds.size(); i++) {
+                sourceIds[i + 1] = pieceIds.get(i);
+            }
+            sourceIds[sourceIds.length - 1] = M2M100_EOS_ID;
+            List<Integer> generated = cachedM2m100.generate(sourceIds,
+                    new int[]{M2M100_EOS_ID, targetLanguage}, M2M100_EOS_ID, suppressed,
+                    MAX_SEQ2SEQ_TOKENS);
+            List<String> pieces = new ArrayList<>(generated.size());
+            for (int id : generated) {
+                if (id > M2M100_UNK_ID) {
+                    String piece = cachedM2m100Tokenizer.piece(id);
+                    if (piece != null) {
+                        pieces.add(piece);
+                    }
+                }
+            }
+            out.add(detokenizePieces(pieces, target));
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------
     // NLLB-200 distilled 600M
     // ------------------------------------------------------------------
@@ -1061,26 +1220,25 @@ public final class LyricsOnnxTranslateBridge {
                                               String source, String target) throws Exception {
         if (cachedNllb == null) {
             File directory = modelDirectory(context, "nllb_200_600m");
-            // About 1.3 GB in total. Sizes and SHA-256 hashes are the Hugging Face
-            // LFS oids of the Xenova export.
+            // About 900 MB in total (encoder + merged decoder, two sessions; the
+            // old decoder/decoder_with_past files may still sit in this directory
+            // from earlier versions and are simply unused). Sizes and SHA-256
+            // hashes are the Hugging Face LFS oids of the Xenova export.
             ensureModelFiles(directory, NLLB_REPO, Arrays.asList(
                     new ModelFile("config.json", "config.json", 873,
                             "52f035acb54ac80e5ef7fe78d6967f8ddf8e8799f078d1a92a2c8168d8ff4a20"),
                     new ModelFile("onnx/encoder_model_quantized.onnx",
                             "encoder_model_quantized.onnx", 419120483,
                             "5cde664eacba07a62f198857ec6c06e09572b1ebb77c8137f1fa99ac604a3a28"),
-                    new ModelFile("onnx/decoder_model_quantized.onnx",
-                            "decoder_model_quantized.onnx", 470533055,
-                            "ddea619b640379609719becf91a488c5e6ce4c4b2052efbb5388edaed465a552"),
-                    new ModelFile("onnx/decoder_with_past_model_quantized.onnx",
-                            "decoder_with_past_model_quantized.onnx", 445006987,
-                            "374293cb4bb59cd29810851a7cfbc568accb8efdc1a953ac04722e30adaf2d0b"),
+                    new ModelFile("onnx/decoder_model_merged_quantized.onnx",
+                            "decoder_model_merged_quantized.onnx", 475505771,
+                            "dd66608c2a4194e78f95548fa0e64f24302303698c5b09fa8e1f9e16ec00676b"),
                     new ModelFile("sentencepiece.bpe.model", "sentencepiece.bpe.model",
                             4852054,
                             "14bb8dfb35c0ffdea7bc01e56cea38b9e3d5efcdcb9c251d6b40538e1aab555a")));
             cachedNllbTokenizer = SpmModel.load(
                     new File(directory, "sentencepiece.bpe.model"));
-            cachedNllb = new Seq2SeqModel(directory);
+            cachedNllb = new Seq2SeqModel(directory, true);
         }
         int sourceLanguage = NLLB_LANGUAGES.get(source);
         int targetLanguage = NLLB_LANGUAGES.get(target);
@@ -1666,6 +1824,99 @@ public final class LyricsOnnxTranslateBridge {
      * UTF-8 bytes through the GPT-2 byte alphabet, then BPE-merge by rank. The split
      * patterns are the ones in the model's tokenizer.json pre-tokenizer.
      */
+
+    /**
+     * M2M100 metaspace BPE tokenizer from tokenizer.json: whitespace split, each
+     * word prefixed with the metaspace marker, then BPE merges over code points.
+     * Unknown symbols become {@code <unk>}.
+     */
+    static final class MetaspaceBpeTokenizer {
+        private final Map<String, Integer> vocab;
+        private final Map<Integer, String> idToToken;
+        private final Map<String, Integer> mergeRanks;
+
+        private MetaspaceBpeTokenizer(Map<String, Integer> vocab,
+                                      Map<String, Integer> mergeRanks) {
+            this.vocab = vocab;
+            this.mergeRanks = mergeRanks;
+            idToToken = new HashMap<>();
+            for (Map.Entry<String, Integer> entry : vocab.entrySet()) {
+                idToToken.put(entry.getValue(), entry.getKey());
+            }
+        }
+
+        static MetaspaceBpeTokenizer load(File file) throws Exception {
+            stage = "tokenizer";
+            JSONObject root = new JSONObject(readText(file));
+            JSONObject model = root.getJSONObject("model");
+            JSONObject vocabJson = model.getJSONObject("vocab");
+            Map<String, Integer> vocab = new HashMap<>();
+            JSONArray names = vocabJson.names();
+            for (int i = 0; names != null && i < names.length(); i++) {
+                String token = names.getString(i);
+                vocab.put(token, vocabJson.getInt(token));
+            }
+            Map<String, Integer> mergeRanks = new HashMap<>();
+            JSONArray merges = model.getJSONArray("merges");
+            for (int i = 0; i < merges.length(); i++) {
+                Object merge = merges.get(i);
+                String left;
+                String right;
+                if (merge instanceof JSONArray) {
+                    JSONArray pair = (JSONArray) merge;
+                    left = pair.getString(0);
+                    right = pair.getString(1);
+                } else {
+                    String pair = merge.toString();
+                    int space = pair.indexOf(' ');
+                    left = pair.substring(0, space);
+                    right = pair.substring(space + 1);
+                }
+                mergeRanks.put(left + '\0' + right, i);
+            }
+            return new MetaspaceBpeTokenizer(vocab, mergeRanks);
+        }
+
+        List<Integer> encode(String text) {
+            List<Integer> ids = new ArrayList<>();
+            for (String word : text.split("\\s+")) {
+                if (word.isEmpty()) {
+                    continue;
+                }
+                String prefixed = "\u2581" + word;
+                List<String> symbols = new ArrayList<>();
+                prefixed.codePoints().forEach(codePoint ->
+                        symbols.add(new String(Character.toChars(codePoint))));
+                while (symbols.size() > 1) {
+                    int bestIndex = -1;
+                    int bestRank = Integer.MAX_VALUE;
+                    for (int i = 0; i + 1 < symbols.size(); i++) {
+                        Integer rank = mergeRanks.get(symbols.get(i) + '\0' + symbols.get(i + 1));
+                        if (rank != null && rank < bestRank) {
+                            bestRank = rank;
+                            bestIndex = i;
+                        }
+                    }
+                    if (bestIndex < 0) {
+                        break;
+                    }
+                    symbols.set(bestIndex, symbols.get(bestIndex) + symbols.get(bestIndex + 1));
+                    symbols.remove(bestIndex + 1);
+                }
+                for (String symbol : symbols) {
+                    Integer id = vocab.get(symbol);
+                    ids.add(id != null ? id : M2M100_UNK_ID);
+                }
+            }
+            return ids;
+        }
+
+        @Nullable
+        String piece(int id) {
+            return idToToken.get(id);
+        }
+    }
+
     static final class ByteBpeTokenizer {
         private static final Pattern DIGITS = Pattern.compile("\\p{N}{1,3}",
                 Pattern.UNICODE_CHARACTER_CLASS);
