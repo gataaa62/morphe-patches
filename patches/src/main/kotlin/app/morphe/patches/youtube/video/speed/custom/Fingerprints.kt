@@ -13,6 +13,7 @@ package app.morphe.patches.youtube.video.speed.custom
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation.MatchAfterWithin
 import app.morphe.patcher.OpcodesFilter
+import app.morphe.patcher.anyInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
@@ -215,5 +216,25 @@ internal object AddPlayerOverlaysFingerprint : Fingerprint(
             opcode = Opcode.INVOKE_INTERFACE,
             smali = "Ljava/util/Set;->contains(Ljava/lang/Object;)Z"
         )
+    )
+)
+
+/**
+ * Media3 DefaultAudioSink method that applies playback parameters to the AudioTrack.
+ * Identifies the DefaultAudioSink class, whose setPlaybackParameters and AudioTrack
+ * apply methods clamp speed and pitch to 0.1f..8.0f (MIN/MAX_PLAYBACK_SPEED and
+ * MIN/MAX_PITCH), capping actual playback at 8x regardless of the UI limit.
+ * Same anchors as the volume patch's AudioSinkSetSpeedMethodFingerprint.
+ */
+internal object AudioSinkPlaybackParamsFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall("Landroid/media/PlaybackParams;->setSpeed(F)Landroid/media/PlaybackParams;"),
+        anyInstruction(
+            string("AudioTrackAudioOutput"),
+            string("DefaultAudioSink") // 20.21.37
+        ),
+        string("Failed to set playback params")
     )
 )

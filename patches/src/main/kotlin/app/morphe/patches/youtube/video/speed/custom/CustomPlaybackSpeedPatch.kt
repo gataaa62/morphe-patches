@@ -15,6 +15,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.morphe.patcher.util.addMethod
 import app.morphe.patcher.util.addPatchInterface
@@ -46,6 +47,7 @@ import app.morphe.patches.youtube.video.speed.settingsMenuVideoSpeedGroup
 import app.morphe.util.ResourceGroup
 import app.morphe.util.copyResources
 import app.morphe.util.findInstructionIndicesReversedOrThrow
+import app.morphe.util.indexOfFirstLiteralInstruction
 import app.morphe.util.indexOfFirstLiteralInstructionOrThrow
 import app.morphe.util.insertLiteralOverride
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -126,6 +128,31 @@ internal val customPlaybackSpeedPatch = patch(
                 replaceInstruction(limitMinIndex, "const/high16 v$limitMinRegister, 0.0f")
                 replaceInstruction(limitMaxIndex, "const/high16 v$limitMaxRegister, 100.0f")
             }
+        }
+
+        // Raise the Media3 audio sink clamp. DefaultAudioSink constrains speed and
+        // pitch to 0.1f..8.0f when applying playback parameters, so actual playback
+        // capped at 8x even though the menu allows more. Every method of the sink
+        // class that contains the 0.1f minimum literal is a clamp site (the
+        // setPlaybackParameters constrain and the AudioTrack apply constrain);
+        // raise each 8.0f maximum literal in those methods to 100.0f.
+        var raisedAudioSinkLimits = 0
+        AudioSinkPlaybackParamsFingerprint.classDef.methods.forEach { method ->
+            if (method.indexOfFirstLiteralInstruction(0.1f) < 0) return@forEach
+            var limitIndex = method.indexOfFirstLiteralInstruction(8.0f)
+            while (limitIndex >= 0) {
+                val limitRegister =
+                    method.getInstruction<OneRegisterInstruction>(limitIndex).registerA
+                method.replaceInstruction(
+                    limitIndex,
+                    "const/high16 v$limitRegister, 100.0f"
+                )
+                raisedAudioSinkLimits++
+                limitIndex = method.indexOfFirstLiteralInstruction(8.0f)
+            }
+        }
+        if (raisedAudioSinkLimits == 0) {
+            throw PatchException("Could not find DefaultAudioSink playback speed limit")
         }
 
         // Turn off client side flag that use server provided min/max speeds.
