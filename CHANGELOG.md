@@ -1,3 +1,9 @@
+## [1.7.0](https://github.com/gataaa62/morphe-patches/compare/v1.6.0...v1.7.0) (2026-12-18)
+
+### ✨ New Features
+
+* add M2M100-418M provider and use merged decoder for NLLB ([02b2e79](https://github.com/gataaa62/morphe-patches/commit/02b2e79cdeb3efd087e8c04bcbf291b33942c91c))
+
 ## [1.6.0](https://github.com/gataaa62/morphe-patches/compare/v1.5.4...v1.6.0) (2026-12-18)
 
 ### ✨ New Features
