@@ -60,6 +60,8 @@ class LicensesDialog extends AboutWebViewDialog {
             new License("M2M100-418M model (Meta)", LicenseContent.M2M100_MIT),
             new License("NLLB-200 distilled model (Meta)", LicenseContent.NLLB_CC_BY_NC),
             new License("HY-MT model (Tencent)", LicenseContent.HY_MT_NOTICE),
+            new License("PLaMo 3 Translate 0.8B model (Preferred Networks)",
+                    LicenseContent.PLAMO_NOTICE),
             new License("Morphe", List.of(LicenseContent.MORPHE_NOTICE, LicenseContent.GPL_3)),
             new License("pinyin-pro-data", LicenseContent.PINYIN_PRO_DATA),
             new License("PyThaiNLP", List.of(LicenseContent.PYTHAINLP_NOTICE, LicenseContent.APACHE_2,
@@ -851,6 +853,16 @@ class LicensesDialog extends AboutWebViewDialog {
                 HY-MT model, Tencent
                 https://huggingface.co/tencent/HY-MT1.5-1.8B
                 Downloaded on first use; see the License.txt in the model repository for terms.
+                """);
+        static final LicenseContent PLAMO_NOTICE = new LicenseContent(
+                "PLaMo Community License", """
+                Built with PLaMo
+                PLaMo 3 Translate 0.8B model, Preferred Networks, Inc.
+                https://huggingface.co/pfnet/plamo-3-translate-0.8b
+                Licensed under the PLaMo Community License:
+                https://plamo.preferredai.jp/info/plamo-community-license-en
+                The model is downloaded on first use and used for personal,
+                non-commercial translation only.
                 """);
         static final LicenseContent APACHE_2 = new LicenseContent("Apache License 2.0", """
                                               Apache License

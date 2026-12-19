@@ -45,6 +45,8 @@ public final class ProcessingProviders {
     public static final String NLLB = "nllb";
     /** On-device HY-MT (Tencent, ONNX); large download on first use. */
     public static final String HY_MT = "hy_mt";
+    /** On-device PLaMo 3 Translate 0.8B (PFN, ONNX); large download on first use. */
+    public static final String PLAMO = "plamo";
 
     /** Brand names, kept out of the string resources so no translation can restate them. */
     public static final String EMBEDDED_LABEL = "Embedded";
@@ -57,15 +59,16 @@ public final class ProcessingProviders {
     public static final String M2M100_LABEL = "M2M100 (On-device)";
     public static final String NLLB_LABEL = "NLLB-200 (On-device)";
     public static final String HY_MT_LABEL = "HY-MT (On-device)";
+    public static final String PLAMO_LABEL = "PLaMo 3 Translate 0.8B (On-device)";
 
     public static final List<String> TRANSLATION_ORDER =
-            List.of(EMBEDDED, GOOGLE, MLKIT_TRANSLATE, OPUS_MT, M2M100, NLLB, HY_MT,
+            List.of(EMBEDDED, GOOGLE, MLKIT_TRANSLATE, OPUS_MT, M2M100, NLLB, HY_MT, PLAMO,
                     OPENAI_COMPATIBLE, DEEPL, GEMINI_NANO);
     public static final List<String> ROMANIZATION_ORDER =
             List.of(EMBEDDED, GOOGLE, LOCAL, RIME, ICU, OPENAI_COMPATIBLE, GEMINI_NANO);
 
     public static final String DEFAULT_TRANSLATION_ORDER =
-            "embedded,google,-mlkit_translate,-opus_mt,-m2m100,-nllb,-hy_mt,"
+            "embedded,google,-mlkit_translate,-opus_mt,-m2m100,-nllb,-hy_mt,-plamo,"
                     + "-openai_compatible,-deepl,-gemini_nano";
     public static final String DEFAULT_ROMANIZATION_ORDER =
             "embedded,google,-local,-rime,icu,-openai_compatible,-gemini_nano";
@@ -135,7 +138,7 @@ public final class ProcessingProviders {
                     entries.add(afterLocal(entries), new ProviderEntry(id, false));
                 } else if (MLKIT_TRANSLATE.equals(id)
                         || OPUS_MT.equals(id) || M2M100.equals(id) || NLLB.equals(id)
-                        || HY_MT.equals(id)) {
+                        || HY_MT.equals(id) || PLAMO.equals(id)) {
                     // These download a model on first use; leave them off for stored lists
                     // that predate them rather than downloading unasked.
                     entries.add(new ProviderEntry(id, false));

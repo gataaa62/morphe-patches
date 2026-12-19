@@ -48,10 +48,11 @@ import app.morphe.extension.shared.Logger;
 /**
  * On-device lyric translation with ONNX Runtime: OPUS-MT (Helsinki-NLP Marian models,
  * Xenova ONNX exports), M2M100-418M (Meta, MIT), NLLB-200 distilled 600M (Meta,
- * CC-BY-NC-4.0) and HY-MT1.5-1.8B (Tencent, onnx-community q4f16 export). Free, no API
- * key; each model downloads on first use into app-private storage and then works
- * offline. Downloads are large: OPUS-MT about 140 MB per language pair, M2M100 about
- * 640 MB, NLLB about 900 MB, HY-MT1.5 about 1.2 GB.
+ * CC-BY-NC-4.0), HY-MT1.5-1.8B (Tencent, onnx-community q4f16 export) and
+ * PLaMo 3 Translate 0.8B (Preferred Networks, TeamFlaxia q4f16 export; Built with
+ * PLaMo). Free, no API key; each model downloads on first use into app-private storage
+ * and then works offline. Downloads are large: OPUS-MT about 140 MB per language pair,
+ * M2M100 about 640 MB, NLLB about 900 MB, HY-MT1.5 about 1.2 GB, PLaMo about 710 MB.
  *
  * <p>Like {@link LyricsTranslateBridge}, the ONNX Runtime classes are bundled with the
  * extension but its native libraries cannot be: they are downloaded from the same AAR
@@ -59,8 +60,9 @@ import app.morphe.extension.shared.Logger;
  * app-private storage and loaded before ONNX Runtime looks for them in the app.
  *
  * <p>Tokenizers are pure Java: SentencePiece unigram (OPUS-MT) and BPE (NLLB) models are
- * parsed from their protobuf files, the M2M100 metaspace BPE and the HY-MT byte-level
- * BPE tokenizers from their tokenizer.json. Decoding is greedy, one line at a time.
+ * parsed from their protobuf files, the M2M100 metaspace BPE, the HY-MT byte-level
+ * BPE and the PLaMo unigram (byte fallback, raw text) tokenizers from their
+ * tokenizer.json. Decoding is greedy, one line at a time.
  *
  * <p>All methods block and must be called off the main thread.
  */
@@ -70,6 +72,7 @@ public final class LyricsOnnxTranslateBridge {
     public static final String PROVIDER_M2M100 = "m2m100";
     public static final String PROVIDER_NLLB = "nllb";
     public static final String PROVIDER_HY_MT = "hy_mt";
+    public static final String PROVIDER_PLAMO = "plamo";
 
     private static final String DIRECTORY = "onnx_translate";
 
@@ -88,6 +91,7 @@ public final class LyricsOnnxTranslateBridge {
 
     private static final int MAX_SEQ2SEQ_TOKENS = 128;
     private static final int MAX_HY_MT_TOKENS = 96;
+    private static final int MAX_PLAMO_TOKENS = 96;
 
     private static volatile boolean ortLoaded;
     private static OrtEnvironment environment;
@@ -109,6 +113,7 @@ public final class LyricsOnnxTranslateBridge {
     private static Seq2SeqModel cachedNllb;
     private static SpmModel cachedNllbTokenizer;
     private static HyMtModel cachedHyMt;
+    private static PlamoModel cachedPlamo;
 
     private LyricsOnnxTranslateBridge() {
     }
@@ -125,6 +130,9 @@ public final class LyricsOnnxTranslateBridge {
         }
         if (PROVIDER_HY_MT.equals(providerId)) {
             return "HY-MT1.5-1.8B (ONNX)";
+        }
+        if (PROVIDER_PLAMO.equals(providerId)) {
+            return "PLaMo 3 Translate 0.8B (ONNX)";
         }
         return "ONNX";
     }
@@ -165,6 +173,9 @@ public final class LyricsOnnxTranslateBridge {
             }
             if (PROVIDER_HY_MT.equals(providerId)) {
                 return translateHyMt(appContext, lines, source, target);
+            }
+            if (PROVIDER_PLAMO.equals(providerId)) {
+                return translatePlamo(appContext, lines, source, target);
             }
             return null;
         } catch (Throwable ex) {
@@ -608,6 +619,12 @@ public final class LyricsOnnxTranslateBridge {
     }
 
     private static OrtSession createSession(File model) throws Exception {
+        return createSession(model, OrtSession.SessionOptions.OptLevel.ALL_OPT);
+    }
+
+    private static OrtSession createSession(File model,
+                                            OrtSession.SessionOptions.OptLevel optLevel)
+            throws Exception {
         String name = model.getName();
         stage = name.startsWith("encoder") ? "session-encoder"
                 : name.startsWith("decoder_with_past") ? "session-decoder-past"
@@ -616,7 +633,7 @@ public final class LyricsOnnxTranslateBridge {
         try {
             int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
             options.setIntraOpNumThreads(threads);
-            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            options.setOptimizationLevel(optLevel);
             return environment.createSession(model.getPath(), options);
         } finally {
             options.close();
@@ -1494,6 +1511,250 @@ public final class LyricsOnnxTranslateBridge {
     }
 
     // ------------------------------------------------------------------
+    // PLaMo 3 Translate 0.8B (decoder-only, PFML prompt) — Built with PLaMo
+    // ------------------------------------------------------------------
+
+    // Community q4f16 export of PFN's PLaMo 3 Translate 0.8B; the weights are
+    // downloaded at runtime (never bundled) and pinned by size and SHA-256.
+    private static final String PLAMO_REPO = "TeamFlaxia/plamo-3-translate-0.8b-onnx";
+    private static final int PLAMO_BOS_ID = 1;   // <|plamo:bos|>
+    private static final int PLAMO_EOS_ID = 2;   // <|plamo:eos|>
+    private static final int PLAMO_TAG_ID = 16;  // <|plamo:tag|>
+    private static final int PLAMO_KEY_ID = 17;  // <|plamo:key|>
+    private static final int PLAMO_VAL_ID = 18;  // <|plamo:val|>
+    private static final int PLAMO_MSG_ID = 19;  // <|plamo:msg|>
+    private static final int PLAMO_LAYERS = 16;
+    private static final int PLAMO_KV_HEADS = 1;
+    private static final int PLAMO_HEAD_DIM = 128;
+
+    /**
+     * PLaMo language value for a normalized Morphe language code. Chinese is
+     * spelled out as Simplified, the form the chat template documents
+     * ({@code zh-hans}); the other codes are already valid PLaMo values.
+     */
+    static String plamoLanguage(String language) {
+        return "zh".equals(language) ? "zh-hans" : language;
+    }
+
+    /**
+     * The PFML prompt text for one line, exactly as the model's chat template
+     * renders it (source language omitted when unknown). Kept next to
+     * {@link #buildPlamoPrompt} so the two can be checked against each other.
+     */
+    static String buildPlamoPromptText(String line, @Nullable String source, String target) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation");
+        prompt.append("<|plamo:tag|>input");
+        if (source != null) {
+            prompt.append("<|plamo:key|>lang<|plamo:val|>").append(plamoLanguage(source));
+        }
+        prompt.append("<|plamo:msg|>").append(line);
+        prompt.append("<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>")
+                .append(plamoLanguage(target));
+        prompt.append("<|plamo:msg|>");
+        return prompt.toString();
+    }
+
+    /**
+     * Token ids for {@link #buildPlamoPromptText}: the special tokens are
+     * inserted by id and the text between them is unigram-encoded, so a lyric
+     * line containing the literal text of a special token is encoded as
+     * ordinary text, never as the special token itself.
+     */
+    static List<Integer> buildPlamoPrompt(PlamoTokenizer tokenizer, String line,
+                                          @Nullable String source, String target) {
+        List<Integer> prompt = new ArrayList<>();
+        prompt.add(PLAMO_BOS_ID);
+        prompt.add(PLAMO_TAG_ID);
+        prompt.addAll(tokenizer.encode("dataset"));
+        prompt.add(PLAMO_MSG_ID);
+        prompt.addAll(tokenizer.encode("translation"));
+        prompt.add(PLAMO_TAG_ID);
+        prompt.addAll(tokenizer.encode("input"));
+        if (source != null) {
+            prompt.add(PLAMO_KEY_ID);
+            prompt.addAll(tokenizer.encode("lang"));
+            prompt.add(PLAMO_VAL_ID);
+            prompt.addAll(tokenizer.encode(plamoLanguage(source)));
+        }
+        prompt.add(PLAMO_MSG_ID);
+        prompt.addAll(tokenizer.encode(line));
+        prompt.add(PLAMO_TAG_ID);
+        prompt.addAll(tokenizer.encode("output"));
+        prompt.add(PLAMO_KEY_ID);
+        prompt.addAll(tokenizer.encode("lang"));
+        prompt.add(PLAMO_VAL_ID);
+        prompt.addAll(tokenizer.encode(plamoLanguage(target)));
+        prompt.add(PLAMO_MSG_ID);
+        return prompt;
+    }
+
+    /** IEEE 754 half-precision bits to float, for the fp16 logits buffer. */
+    static float halfToFloat(short bits) {
+        int sign = (bits & 0x8000) << 16;
+        int exponent = (bits >>> 10) & 0x1F;
+        int fraction = bits & 0x3FF;
+        if (exponent == 0) {
+            if (fraction == 0) {
+                return Float.intBitsToFloat(sign);
+            }
+            // Subnormal: normalize the fraction into a regular float.
+            float value = fraction * 0x1.0p-24f;
+            return sign == 0 ? value : -value;
+        }
+        if (exponent == 0x1F) {
+            return Float.intBitsToFloat(sign | 0x7F800000 | (fraction << 13));
+        }
+        return Float.intBitsToFloat(sign | ((exponent + 112) << 23) | (fraction << 13));
+    }
+
+    private static final class PlamoModel implements AutoCloseable {
+        final OrtSession session;
+        final PlamoTokenizer tokenizer;
+
+        PlamoModel(File directory) throws Exception {
+            tokenizer = PlamoTokenizer.load(new File(directory, "tokenizer.json"));
+            // BASIC_OPT instead of the ALL_OPT the other models use: this is a
+            // single 706 MB q4f16 graph loaded inside the YouTube Music
+            // process, and the heavier optimization passes are the part most
+            // likely to spike load time and memory there. The MatMulNBits
+            // kernels themselves are unaffected; whether ALL_OPT would be
+            // faster at inference can only be settled on device.
+            session = createSession(new File(directory, "model_q4f16.onnx"),
+                    OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+        }
+
+        String translateLine(String line, String source, String target) throws Exception {
+            List<Integer> prompt = buildPlamoPrompt(tokenizer, line, source, target);
+            List<Integer> generated = new ArrayList<>();
+            OrtSession.Result pastResult = null;
+            try {
+                Map<String, OnnxTensor> inputs = new LinkedHashMap<>();
+                long[] promptIds = new long[prompt.size()];
+                long[] mask = new long[prompt.size()];
+                for (int i = 0; i < prompt.size(); i++) {
+                    promptIds[i] = prompt.get(i);
+                    mask[i] = 1;
+                }
+                inputs.put("input_ids", longTensor(promptIds, new long[]{1, promptIds.length}));
+                inputs.put("attention_mask", longTensor(mask, new long[]{1, mask.length}));
+                for (int layer = 0; layer < PLAMO_LAYERS; layer++) {
+                    inputs.put("past_key_values." + layer + ".key", emptyFp16Past());
+                    inputs.put("past_key_values." + layer + ".value", emptyFp16Past());
+                }
+                stage = "run";
+                OrtSession.Result result;
+                try {
+                    result = session.run(inputs);
+                } finally {
+                    closeTensors(inputs);
+                }
+                pastResult = result;
+                int next = pickNext(result);
+                int totalLength = prompt.size();
+                // Generation stops on bos/eos/tag; the observed stop token is
+                // the tag that would open the next PFML section.
+                while (next != PLAMO_BOS_ID && next != PLAMO_EOS_ID && next != PLAMO_TAG_ID
+                        && next >= 0 && generated.size() < MAX_PLAMO_TOKENS) {
+                    generated.add(next);
+                    totalLength++;
+                    long[] stepMask = new long[totalLength];
+                    Arrays.fill(stepMask, 1);
+                    Map<String, OnnxTensor> stepInputs = new LinkedHashMap<>();
+                    stepInputs.put("input_ids", longTensor(new long[]{next}, new long[]{1, 1}));
+                    stepInputs.put("attention_mask",
+                            longTensor(stepMask, new long[]{1, stepMask.length}));
+                    for (Map.Entry<String, OnnxValue> entry : pastResult) {
+                        if (entry.getKey().startsWith("present.")) {
+                            stepInputs.put("past_key_values."
+                                            + entry.getKey().substring("present.".length()),
+                                    (OnnxTensor) entry.getValue());
+                        }
+                    }
+                    OrtSession.Result stepResult;
+                    try {
+                        stepResult = session.run(stepInputs);
+                    } finally {
+                        stepInputs.keySet().removeIf(
+                                name -> name.startsWith("past_key_values."));
+                        closeTensors(stepInputs);
+                    }
+                    pastResult.close();
+                    pastResult = stepResult;
+                    next = pickNext(stepResult);
+                }
+            } finally {
+                if (pastResult != null) {
+                    pastResult.close();
+                }
+            }
+            return tokenizer.decode(generated).trim();
+        }
+
+        private OnnxTensor emptyFp16Past() throws Exception {
+            // The q4f16 export keeps its key/value cache in float16, with a
+            // single KV head per layer.
+            ByteBuffer buffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder());
+            ShortBuffer shorts = buffer.asShortBuffer();
+            return OnnxTensor.createTensor(environment, shorts,
+                    new long[]{1, PLAMO_KV_HEADS, 0, PLAMO_HEAD_DIM},
+                    OnnxJavaType.FLOAT16);
+        }
+
+        private int pickNext(OrtSession.Result result) throws Exception {
+            OnnxTensor logits = (OnnxTensor) result.get("logits")
+                    .orElseThrow(() -> new IllegalStateException("No logits"));
+            long[] shape = logits.getInfo().getShape();
+            int sequence = (int) shape[1];
+            int vocab = (int) shape[2];
+            // Unlike HY-MT, this export's logits are float16, so they come
+            // back as a ShortBuffer of half-precision bits.
+            ShortBuffer buffer = logits.getShortBuffer();
+            int offset = (sequence - 1) * vocab;
+            int best = -1;
+            float bestValue = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < vocab; i++) {
+                float value = halfToFloat(buffer.get(offset + i));
+                if (value > bestValue) {
+                    bestValue = value;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        @Override
+        public void close() {
+            closeQuietly(session);
+        }
+    }
+
+    private static List<String> translatePlamo(Context context, List<String> lines,
+                                               String source, String target) throws Exception {
+        if (cachedPlamo == null) {
+            File directory = modelDirectory(context, "plamo_3_translate_0_8b");
+            // WARNING: about 708 MB in total. Single-file graph, no external
+            // data. Built with PLaMo; see the PLaMo Community License entry
+            // in the licenses dialog.
+            ensureModelFiles(directory, PLAMO_REPO, Arrays.asList(
+                    new ModelFile("onnx/model_q4f16.onnx", "model_q4f16.onnx", 705701446,
+                            "db40eff78ae6d0f1ea0a189b64c106e9f1b6d0b3a8565a00f36ee9a2be531cf8"),
+                    new ModelFile("tokenizer.json", "tokenizer.json", 2568421,
+                            "e41abbc78a12fd33420b099145a95e54afc8d2485af3528bed5f622fe3b36b1b")));
+            cachedPlamo = new PlamoModel(directory);
+        }
+        List<String> out = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            if (line == null || line.trim().isEmpty()) {
+                out.add(line == null ? "" : line);
+            } else {
+                out.add(cachedPlamo.translateLine(line.trim(), source, target));
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------
     // SentencePiece models (unigram and BPE), parsed from protobuf
     // ------------------------------------------------------------------
 
@@ -2065,6 +2326,174 @@ public final class LyricsOnnxTranslateBridge {
                 }
             }
             return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Unigram tokenizer with byte fallback (PLaMo tokenizer.json)
+    // ------------------------------------------------------------------
+
+    /**
+     * The PLaMo tokenizer: unigram (Viterbi) over the {@code [piece, score]}
+     * vocab array in tokenizer.json, on the raw text — there is no normalizer
+     * or pre-tokenizer, spaces are literal pieces, and no dummy prefix is
+     * added. A code point can always fall back to its UTF-8 bytes as
+     * {@code <0xXX>} pieces at a flat penalty, which is how most hangul
+     * syllables (only a few hundred are in the vocab) are encoded. Special
+     * pieces ({@code <|plamo:...}) never match during encoding; the prompt
+     * builder inserts them by id.
+     */
+    static final class PlamoTokenizer {
+        /** Score charged for one byte-fallback code point, however many bytes. */
+        private static final double BYTE_FALLBACK_SCORE = -20.0;
+
+        private final String[] pieces;
+        private final double[] scores;
+        private final Map<String, Integer> pieceToId;
+        private final int[] bytePieceIds = new int[256];
+        private final int[] pieceByteValue;
+        private final int maxPieceCodePoints;
+
+        private PlamoTokenizer(List<String> pieces, List<Double> scores) {
+            this.pieces = pieces.toArray(new String[0]);
+            this.scores = new double[scores.size()];
+            pieceToId = new HashMap<>();
+            pieceByteValue = new int[pieces.size()];
+            Arrays.fill(bytePieceIds, -1);
+            Arrays.fill(pieceByteValue, -1);
+            int maxCodePoints = 1;
+            for (int i = 0; i < pieces.size(); i++) {
+                String piece = pieces.get(i);
+                this.scores[i] = scores.get(i);
+                int byteValue = bytePieceValue(piece);
+                if (byteValue >= 0) {
+                    bytePieceIds[byteValue] = i;
+                    pieceByteValue[i] = byteValue;
+                } else {
+                    maxCodePoints = Math.max(maxCodePoints,
+                            piece.codePointCount(0, piece.length()));
+                }
+                if (!piece.startsWith("<|plamo:")) {
+                    pieceToId.putIfAbsent(piece, i);
+                }
+            }
+            maxPieceCodePoints = maxCodePoints;
+        }
+
+        /** The byte a {@code <0xXX>} piece stands for, or -1 for other pieces. */
+        private static int bytePieceValue(String piece) {
+            if (piece.length() != 6 || !piece.startsWith("<0x") || piece.charAt(5) != '>') {
+                return -1;
+            }
+            int high = Character.digit(piece.charAt(3), 16);
+            int low = Character.digit(piece.charAt(4), 16);
+            return high < 0 || low < 0 ? -1 : (high << 4) | low;
+        }
+
+        static PlamoTokenizer load(File file) throws Exception {
+            stage = "tokenizer";
+            JSONObject root = new JSONObject(readText(file));
+            JSONArray vocab = root.getJSONObject("model").getJSONArray("vocab");
+            List<String> pieces = new ArrayList<>(vocab.length());
+            List<Double> scores = new ArrayList<>(vocab.length());
+            for (int i = 0; i < vocab.length(); i++) {
+                JSONArray entry = vocab.getJSONArray(i);
+                pieces.add(entry.getString(0));
+                scores.add(entry.getDouble(1));
+            }
+            if (pieces.isEmpty()) {
+                throw new IllegalStateException("No pieces in " + file);
+            }
+            return new PlamoTokenizer(pieces, scores);
+        }
+
+        List<Integer> encode(String text) {
+            int[] codePoints = text.codePoints().toArray();
+            int length = codePoints.length;
+            // Char index of each code point boundary.
+            int[] charIndex = new int[length + 1];
+            for (int i = 0; i < length; i++) {
+                charIndex[i + 1] = charIndex[i] + Character.charCount(codePoints[i]);
+            }
+            double[] bestScore = new double[length + 1];
+            int[] backPosition = new int[length + 1];
+            List<List<Integer>> backIds = new ArrayList<>(length + 1);
+            Arrays.fill(bestScore, Double.NEGATIVE_INFINITY);
+            bestScore[0] = 0;
+            for (int i = 0; i <= length; i++) {
+                backIds.add(null);
+            }
+            for (int i = 0; i < length; i++) {
+                if (bestScore[i] == Double.NEGATIVE_INFINITY) {
+                    continue;
+                }
+                int maxLength = Math.min(maxPieceCodePoints, length - i);
+                for (int pieceLength = 1; pieceLength <= maxLength; pieceLength++) {
+                    String candidate = text.substring(
+                            charIndex[i], charIndex[i + pieceLength]);
+                    Integer id = pieceToId.get(candidate);
+                    if (id == null) {
+                        continue;
+                    }
+                    double score = bestScore[i] + scores[id];
+                    if (score > bestScore[i + pieceLength]) {
+                        bestScore[i + pieceLength] = score;
+                        backPosition[i + pieceLength] = i;
+                        backIds.set(i + pieceLength, Collections.singletonList(id));
+                    }
+                }
+                // Byte fallback for this code point, always available and
+                // considered after the pieces, so a piece wins an exact tie.
+                double score = bestScore[i] + BYTE_FALLBACK_SCORE;
+                if (score > bestScore[i + 1]) {
+                    byte[] bytes = new String(Character.toChars(codePoints[i]))
+                            .getBytes(StandardCharsets.UTF_8);
+                    List<Integer> ids = new ArrayList<>(bytes.length);
+                    for (byte b : bytes) {
+                        ids.add(bytePieceIds[b & 0xFF]);
+                    }
+                    bestScore[i + 1] = score;
+                    backPosition[i + 1] = i;
+                    backIds.set(i + 1, ids);
+                }
+            }
+            List<List<Integer>> reversed = new ArrayList<>();
+            for (int i = length; i > 0; i = backPosition[i]) {
+                reversed.add(backIds.get(i));
+            }
+            Collections.reverse(reversed);
+            List<Integer> ids = new ArrayList<>();
+            for (List<Integer> part : reversed) {
+                ids.addAll(part);
+            }
+            return ids;
+        }
+
+        String decode(List<Integer> ids) {
+            StringBuilder out = new StringBuilder();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            for (int id : ids) {
+                if (id < 0 || id >= pieces.length) {
+                    continue;
+                }
+                int byteValue = pieceByteValue[id];
+                if (byteValue >= 0) {
+                    bytes.write(byteValue);
+                    continue;
+                }
+                if (bytes.size() > 0) {
+                    out.append(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+                    bytes.reset();
+                }
+                // Special tokens are structure, not translation text.
+                if (!pieces[id].startsWith("<|plamo:")) {
+                    out.append(pieces[id]);
+                }
+            }
+            if (bytes.size() > 0) {
+                out.append(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            }
+            return out.toString();
         }
     }
 }

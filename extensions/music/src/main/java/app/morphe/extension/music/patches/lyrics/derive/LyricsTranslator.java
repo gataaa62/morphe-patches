@@ -338,7 +338,8 @@ public final class LyricsTranslator {
                 || ProcessingProviders.OPUS_MT.equals(provider)
                 || ProcessingProviders.M2M100.equals(provider)
                 || ProcessingProviders.NLLB.equals(provider)
-                || ProcessingProviders.HY_MT.equals(provider);
+                || ProcessingProviders.HY_MT.equals(provider)
+                || ProcessingProviders.PLAMO.equals(provider);
     }
 
     private static String downloadableModelName(String provider) {

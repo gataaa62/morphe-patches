@@ -186,6 +186,7 @@ public final class LyricsOrderedListPreference extends Preference {
                 case ProcessingProviders.M2M100 -> ProcessingProviders.M2M100_LABEL;
                 case ProcessingProviders.NLLB -> ProcessingProviders.NLLB_LABEL;
                 case ProcessingProviders.HY_MT -> ProcessingProviders.HY_MT_LABEL;
+                case ProcessingProviders.PLAMO -> ProcessingProviders.PLAMO_LABEL;
                 case ProcessingProviders.GEMINI_NANO -> ProcessingProviders.GEMINI_NANO_LABEL;
                 default -> id;
             };
