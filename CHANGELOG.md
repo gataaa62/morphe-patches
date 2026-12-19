@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/gataaa62/morphe-patches/compare/v1.7.1...v1.8.0) (2026-12-19)
+
+### ✨ New Features
+
+* **lyrics:** add PLaMo 3 Translate 0.8B on-device translation provider ([0beb1bf](https://github.com/gataaa62/morphe-patches/commit/0beb1bff3009fc97f4ebcaa45ee898ac8c5b055e))
+
 ## [1.7.1](https://github.com/gataaa62/morphe-patches/compare/v1.7.0...v1.7.1) (2026-12-18)
 
 ### 🐛 Bug Fixes
