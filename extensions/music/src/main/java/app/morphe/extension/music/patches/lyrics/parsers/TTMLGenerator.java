@@ -453,7 +453,8 @@ public final class TTMLGenerator {
 
         // The words of a word-synced reading carry the text of the line too.
         final List<Word> readingWords = wordsWithRomaji(index);
-        final List<Word> words = readingWords != null ? readingWords : line.words();
+        final List<Word> words = readingWords != null
+                ? withLineColors(readingWords, line.words()) : line.words();
         appendWordsOrText(words, line.text());
 
         final Set<String> writtenLanguages = buildInlineTranslations(index, false);
@@ -482,6 +483,31 @@ public final class TTMLGenerator {
         }
 
         sb.append("</p>");
+    }
+
+    /**
+     * A reading's words are rebuilt by the romanizer and carry no colour, so the
+     * line's own word colours are put back by position. Without this, exporting
+     * while a reading is shown silently drops every colour.
+     */
+    private static List<Word> withLineColors(List<Word> readingWords, List<Word> lineWords) {
+        if (lineWords.isEmpty()) {
+            return readingWords;
+        }
+        final List<Word> out = new ArrayList<>(readingWords.size());
+        for (int i = 0; i < readingWords.size(); i++) {
+            final Word word = readingWords.get(i);
+            if (word.color() != 0 || word.colorBottom() != 0 || i >= lineWords.size()) {
+                out.add(word);
+                continue;
+            }
+            final Word source = lineWords.get(i);
+            out.add(source.color() == 0 && source.colorBottom() == 0 ? word
+                    : new Word(word.startMs(), word.endMs(), word.text(), word.romaji(),
+                            word.endsWithSpace(), word.ruby(),
+                            source.color(), source.colorBottom()));
+        }
+        return out;
     }
 
     private void buildBgSpan(int index) {

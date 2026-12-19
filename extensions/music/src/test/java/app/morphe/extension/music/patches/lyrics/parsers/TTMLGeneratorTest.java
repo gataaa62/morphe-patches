@@ -642,4 +642,29 @@ public class TTMLGeneratorTest {
         assertNotNull(reparsed.agentNames());
         assertEquals("Addison Rae", reparsed.agentNames().get("singer1"));
     }
+
+    @Test
+    public void generateKeepsWordLineAndSplitColors() {
+        List<Word> words = List.of(
+                new Word(1000, 1500, "red", null, true, null, 0xFFD40032, 0),
+                new Word(1500, 2000, "split", null, false, null, 0xFFDD1141, 0xFF0DE1BD));
+        List<LyricsLine> lines = List.of(
+                new LyricsLine(1000, 2000, "red split", words, null, false, false, null,
+                        0xFF7DD3E8, 0));
+        Lyrics lyrics = new Lyrics(lines, "LRCHub2", true,
+                null, null, null, null, null, "ttml", null, null, null);
+
+        String ttml = TTMLGenerator.generate(lyrics, null, null);
+        assertNotNull(ttml);
+        assertTrue(ttml.contains("tts:color=\"#7DD3E8\""));
+        assertTrue(ttml.contains("tts:color=\"#D40032\""));
+        assertTrue(ttml.contains("muse:gradient=\"#DD1141,#0DE1BD,0\""));
+        assertTrue(ttml.contains("xmlns:muse="));
+
+        Lyrics reparsed = TTMLParser.ttmlToLyrics(ttml, "", null);
+        assertNotNull(reparsed);
+        assertEquals(0xFFD40032, reparsed.lines().get(0).words().get(0).color());
+        assertEquals(0xFFDD1141, reparsed.lines().get(0).words().get(1).color());
+        assertEquals(0xFF0DE1BD, reparsed.lines().get(0).words().get(1).colorBottom());
+    }
 }
